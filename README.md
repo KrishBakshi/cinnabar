@@ -15,7 +15,7 @@ bun run build    # writes dist/
 
 1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select `dist/`.
 2. Settings opens at **Connection**: press **Connect with OpenRouter**, or paste a key and press **Save**.
-3. On any article, press the toolbar button or **Alt+Shift+H**.
+3. On any article, press the toolbar button or **⌘⇧S** (Mac) / **Ctrl+Shift+S** (Windows, Linux).
 
 `bun test` runs the logic tests; `bun run typecheck` checks types.
 
@@ -31,15 +31,28 @@ bun run build    # writes dist/
 
 | Key | Does |
 |---|---|
-| Alt+Shift+H | Start reading; after that, open or fold the note |
+| ⌘⇧S / Ctrl+Shift+S | Start reading; after that, open or fold the note |
 | Esc | Close the Effort menu, then fold the note (never deletes anything) |
 | J / K | Next / previous highlight |
-| Alt+Shift+X | Remove Cinnabar from this page |
+| ⌘⇧X / Ctrl+Shift+X | Remove Cinnabar from this page |
 
 ## Settings
 
 General · Connection · Data & privacy · Usage & billing · Library · About, each with tabs, saved as you go, with a
 System / Light / Dark theme menu next to the name.
+
+## Automatic and PDFs
+
+- **Automatic** (on by default, Data & privacy › Automatic): once you've read a page for 5 seconds or scrolled past the
+  first screen, a classifier on your computer decides what it is and how sure it is. Sure, on an allowed site: it reads
+  by itself. Sure, on a new site: the note asks once ("Highlight this site automatically?") and the answer joins the
+  sites list. Fairly sure: the tab shows "?" and waits. Inboxes, chat, shops, search, forms and Never-send sites are
+  never automatic. The thresholds and kinds live in `src/shared/classify.ts` and `CONFIG`; users never see them.
+- **PDFs in Chrome's viewer**: Cinnabar reads the file locally (pdf.js in an offscreen document), says what kind it
+  is, shows the gist and one red line offering **Cinnabar reader**, which draws the highlights on the PDF. Long PDFs
+  are read in parts of 10 pages as you scroll, up to 60 pages; each part is saved in the Library.
+- **Permission**: reading pages by itself needs "Read and change all your data on all websites", asked at install.
+  PDFs on your own computer also need "Allow access to file URLs" for Cinnabar at `chrome://extensions`.
 
 ## Models: Effort, not model IDs
 
@@ -52,17 +65,19 @@ says who pays. See `docs/openrouter-byok.md`.
 | Path | What |
 |---|---|
 | `src/background/` | Service worker: OpenRouter calls, cache (the Library), spending, commands |
-| `src/content/` | Page script: finds the article, numbers sentences, paints highlights, the tab and the note |
+| `src/content/` | Page script: finds the article, numbers sentences, paints highlights, the tab and the note; `auto.ts` is Automatic |
+| `src/offscreen/` | pdf.js text of PDFs for the card in Chrome's viewer |
+| `src/reader/` | Cinnabar reader: PDFs with highlights |
 | `src/options/` | Settings page and the OpenRouter sign-in (OAuth PKCE) |
-| `src/shared/` | Types, config and Effort map, settings, prompt, reply schema and checks |
+| `src/shared/` | Types, config and Effort map, settings, prompt, reply schema and checks, the classifier, PDF sentences |
 | `static/` | Manifest, settings page shell, icons, fonts |
 | `scripts/` | Build, icon drawing, font download |
 
 ## Not built yet
 
 - **Cinnabar Cloud** (managed mode): needs a server; shown as "coming soon".
-- **The always-visible tab**: needs Cinnabar to detect article pages by itself. Today the tab appears after
-  Alt+Shift+H.
+- **Scanned PDFs** (images of pages): no text to read without OCR; Cinnabar says so.
+- **Pages that change without reloading** (single-page apps): Automatic looks once per page load.
 - **Onboarding**: on install, Settings opens at Connection instead.
 - **Downloadable model map** (`cinnabar.page/models.json`): the map is built in for now.
 - **A live test of Connect with OpenRouter**: the callback address for extensions is undocumented by OpenRouter.
