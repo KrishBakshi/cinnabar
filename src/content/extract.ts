@@ -1,0 +1,108 @@
+import { CONFIG } from "../shared/config";
+import type { Line } from "../shared/types";
+
+/** A sentence on the page: what is sent to the model, plus where it lives so it can be highlighted. */
+export interface PageLine extends Line {
+  range?: Range;
+}
+
+const SKIP = "nav,aside,footer,form,header,figure,button,script,style,noscript";
+const NOISE = /(^|[\s_-])(footer|sidebar|related|comment|comments|newsletter|promo|share|social|subscribe|advert|ad-|cookie)([\s_-]|$)/i;
+const MARKERS = ['[itemprop="articleBody"]', "article", ".abstract", "main"];
+const MIN_SENTENCE = CONFIG.minSentenceChars;
+
+export const clean = (s: string) => s.replace(/[​-‍ ]/g, " ").replace(/\s+/g, " ").trim();
+const textLen = (el: Element) => clean(el.textContent ?? "").length;
+const depth = (el: Element) => { let d = 0; for (let x: Element | null = el; x; x = x.parentElement) d++; return d; };
+const noisy = (el: Element) => NOISE.test(`${el.id} ${typeof el.className === "string" ? el.className : ""}`);
+
+/** Text-bearing blocks: long paragraphs, plus quotes and text-only divs (arXiv abstracts, status pages). */
+function textBlocks(root: ParentNode): Element[] {
+  return [...root.querySelectorAll("p, blockquote, div")].filter((el) => {
+    if (el.tagName === "DIV" && el.querySelector("p, div, blockquote, li, h1, h2, h3, h4")) return false;
+    return textLen(el) > 80;
+  });
+}
+
+/**
+ * 1. Use the page's own article marker if it holds most of the text.
+ * 2. Otherwise take the deepest element holding at least 70% of the long-block text, skipping footers, sidebars etc.
+ */
+export function findBody(doc: Document = document): Element | null {
+  const blocks = textBlocks(doc.body ?? doc).filter((b) => !b.closest(SKIP));
+  if (!blocks.length) return null;
+  const total = blocks.reduce((a, b) => a + textLen(b), 0);
+  for (const sel of MARKERS) {
+    for (const m of doc.querySelectorAll(sel)) {
+      const inside = blocks.filter((b) => m.contains(b)).reduce((a, b) => a + textLen(b), 0);
+      if (inside >= 0.6 * total && !noisy(m)) return m;
+    }
+  }
+  const mass = new Map<Element, number>();
+  for (const b of blocks) {
+    const n = textLen(b);
+    for (let el = b.parentElement; el && el !== doc.documentElement; el = el.parentElement) mass.set(el, (mass.get(el) ?? 0) + n);
+  }
+  let best: Element | null = null;
+  for (const [el, m] of mass) {
+    if (m < 0.7 * total || noisy(el)) continue;
+    if (!best || depth(el) > depth(best)) best = el;
+  }
+  return best;
+}
+
+function textNodes(el: Element) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement?.closest("script,style,noscript") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  const nodes: { n: Text; start: number }[] = [];
+  let s = "";
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) { nodes.push({ n, start: s.length }); s += n.nodeValue ?? ""; }
+  return { s, nodes };
+}
+
+function rangeFor(nodes: { n: Text; start: number }[], start: number, end: number): Range {
+  const at = (off: number): [Text, number] => {
+    for (let j = nodes.length - 1; j >= 0; j--) {
+      const x = nodes[j]!;
+      if (x.start <= off) return [x.n, Math.min(off - x.start, x.n.nodeValue?.length ?? 0)];
+    }
+    return [nodes[0]!.n, 0];
+  };
+  const r = document.createRange();
+  r.setStart(...at(start));
+  r.setEnd(...at(end));
+  return r;
+}
+
+/** Number every sentence in reading order. Headings are kept for context with i = null and are never picked. */
+export function extract(body: Element): PageLine[] {
+  const seg = new Intl.Segmenter("en", { granularity: "sentence" });
+  const out: PageLine[] = [];
+  let i = 0;
+  const blocks = [...body.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, div")].filter((el) => {
+    for (let x: Element | null = el; x && x !== body; x = x.parentElement) if (x.matches(SKIP) || noisy(x)) return false;
+    if (el.matches("li, blockquote") && el.querySelector("p, li")) return false;
+    if (el.tagName === "DIV" && (el.querySelector("p, div, blockquote, li, h1, h2, h3, h4") || textLen(el) <= 80)) return false;
+    return true;
+  });
+  for (const el of blocks) {
+    const { s, nodes } = textNodes(el);
+    if (!nodes.length || clean(s).length < 2) continue;
+    if (/^H[1-4]$/.test(el.tagName)) { out.push({ i: null, heading: true, text: clean(s) }); continue; }
+    for (const part of seg.segment(s)) {
+      const raw = part.segment;
+      const text = clean(raw);
+      if (text.length < MIN_SENTENCE) continue;
+      const start = part.index + (raw.length - raw.trimStart().length);
+      out.push({ i: i++, heading: false, text, range: rangeFor(nodes, start, part.index + raw.trimEnd().length) });
+    }
+  }
+  return out;
+}
+
+/** Too few sentences or characters is not treated as an article. */
+export function isArticle(lines: PageLine[]): boolean {
+  const s = lines.filter((l) => !l.heading);
+  return s.length >= CONFIG.minArticleSentences && s.reduce((a, l) => a + l.text.length, 0) >= CONFIG.minArticleChars;
+}
