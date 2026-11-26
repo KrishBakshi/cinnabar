@@ -1,0 +1,47 @@
+/** Settings live in chrome.storage.local under one key; missing fields fall back to these defaults. */
+import { EFFORTS, ROLES, type Settings } from "./types";
+
+export const DEFAULT_SETTINGS: Settings = {
+  mode: "byok",
+  apiKey: "",
+  effort: "balanced",
+  wantGist: true,
+  density: 2,
+  roles: { thesis: true, evidence: true, reference: true, definition: true, takeaway: true },
+  showTab: true,
+  neverSend: [],
+  blockCommon: true,
+  dailyLimitUsd: 0.5,
+  warnAt80: true,
+  shareCorrections: false,
+  theme: "system",
+};
+
+const KEY = "settings";
+
+/** Fills gaps and drops invalid values, so an old or hand-edited store never breaks the extension. */
+export function normalize(raw: unknown): Settings {
+  const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" ? raw : {}) } as Settings;
+  if (!(EFFORTS as readonly string[]).includes(s.effort)) s.effort = DEFAULT_SETTINGS.effort;
+  if (![1, 2, 3].includes(s.density)) s.density = DEFAULT_SETTINGS.density;
+  if (s.mode !== "byok" && s.mode !== "cloud") s.mode = "byok";
+  if (!["system", "light", "dark"].includes(s.theme)) s.theme = "system";
+  s.roles = { ...DEFAULT_SETTINGS.roles, ...(s.roles ?? {}) };
+  for (const r of ROLES) s.roles[r] = s.roles[r] !== false;
+  s.neverSend = Array.isArray(s.neverSend) ? s.neverSend.filter((x) => typeof x === "string" && x.trim()) : [];
+  s.dailyLimitUsd = Number.isFinite(s.dailyLimitUsd) && s.dailyLimitUsd >= 0 ? s.dailyLimitUsd : DEFAULT_SETTINGS.dailyLimitUsd;
+  s.apiKey = typeof s.apiKey === "string" ? s.apiKey.trim() : "";
+  return s;
+}
+
+export async function loadSettings(): Promise<Settings> {
+  return normalize((await chrome.storage.local.get(KEY))[KEY]);
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+  const next = normalize({ ...(await loadSettings()), ...patch });
+  await chrome.storage.local.set({ [KEY]: next });
+  return next;
+}
+
+export const SETTINGS_KEY = KEY;
