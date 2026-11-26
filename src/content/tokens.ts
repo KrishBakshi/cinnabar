@@ -37,6 +37,8 @@ export const DARK: Tokens = {
 
 /** Is the page dark? Reads the first non-transparent background up from the body. */
 export function pageIsDark(doc: Document = document): boolean {
+  // Chrome's PDF viewer is grey around white pages: the PDF card stays light, as designed.
+  if (doc.contentType === "application/pdf") return false;
   for (const el of [doc.body, doc.documentElement]) {
     if (!el) continue;
     const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);

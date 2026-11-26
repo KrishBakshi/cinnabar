@@ -5,9 +5,13 @@
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
 import type { PageLine } from "./extract";
+import { keyLabel, keyText, MARK_KEYS, REMOVE_KEYS } from "../shared/keys";
 import { DARK, LIGHT, MONO, pageIsDark, SANS, SERIF, type Tokens } from "./tokens";
 
-export type Attention = "failed" | "connect" | "limit" | "never" | "notArticle" | "tooLong";
+export type Attention = "failed" | "connect" | "limit" | "never" | "notArticle" | "tooLong" | "askSite";
+
+/** What the PDF card in Chrome's viewer shows. */
+export interface PdfCard { kind: string; pages: number; gist: string; line: string }
 
 export interface Handlers {
   readAgain(effort: Effort): void;
@@ -16,6 +20,12 @@ export interface Handlers {
   neverOnSite(): void;
   openSettings(section: string): void;
   setDefaultEffort(e: Effort): void;
+  /** The tab offered "?" and you clicked it (or pressed ⌘⇧S): read now. */
+  accept(): void;
+  /** Your answer to "Highlight this site automatically?". */
+  answerSite(yes: boolean): void;
+  /** PDF card: open this PDF in Cinnabar reader. */
+  openReader(): void;
 }
 
 const ROLE_NAME: Record<Role, string> = { thesis: "Thesis", evidence: "Evidence", reference: "Reference", definition: "Definition", takeaway: "Takeaway" };
@@ -85,10 +95,13 @@ kbd{display:inline-block;padding:2px 6px;border:1px solid ${t.hair};border-botto
 .btn.primary{background:${t.acc};border-color:${t.acc};color:${t.on}}
 .spinrow{display:flex;align-items:center;gap:10px}.spin{width:16px;text-align:center;font:500 16px/1 ${MONO};color:${t.acc}}
 .reading{font:400 17px/1.35 ${SERIF}}
+.red{font:500 17px/1.35 ${SERIF};color:${t.acc}}
+.row2{display:flex;gap:8px}.row2 .btn{width:auto;flex:1}
 @media (prefers-reduced-motion:reduce){.tab,.note,.chev{transition:none}}`;
 }
 
-type Phase = { kind: "reading"; again: boolean } | { kind: "result" } | { kind: "attention"; what: Attention; detail?: string };
+type Phase = { kind: "reading"; again: boolean } | { kind: "result" } | { kind: "attention"; what: Attention; detail?: string }
+  | { kind: "offer" } | { kind: "pdf"; card: PdfCard };
 
 export class Note {
   private host = document.createElement("div");
@@ -117,6 +130,8 @@ export class Note {
   private bodyEl!: HTMLElement;
   private tabEl!: HTMLButtonElement;
   private markEl!: HTMLElement;
+  /** What is being read, for the spinner line: "the article" or "the PDF". */
+  noun = "the article";
 
   constructor(lines: PageLine[], private h: Handlers, private defaultEffort: Effort, private roles: Record<Role, boolean>) {
     for (const l of lines) if (!l.heading && l.i !== null) this.byId.set(l.i, l);
@@ -177,15 +192,36 @@ export class Note {
     this.render();
   }
 
-  attention(what: Attention, detail?: string) {
+  /** quiet: automatic runs never pop the note open for a problem; the tab shows "!" instead. */
+  attention(what: Attention, detail?: string, quiet = false) {
     this.stopSpin();
     this.phase = { kind: "attention", what, detail };
-    this.open = true; // anything that needs you floats in by itself
+    this.open = !quiet; // anything that needs you floats in by itself
     this.render();
   }
 
-  /** Alt+Shift+H or a click on the tab after the first run: open or fold the note. */
+  /** Automatic was fairly sure but not sure enough: a glass tab with "?" waits for a click. */
+  offer() {
+    this.stopSpin();
+    this.phase = { kind: "offer" };
+    this.open = false;
+    this.render();
+  }
+
+  /** PDF in Chrome's viewer: type, gist and one red line pointing to Cinnabar reader. Opens by itself once. */
+  pdf(card: PdfCard, open = true) {
+    this.stopSpin();
+    this.phase = { kind: "pdf", card };
+    this.justDone = true;
+    clearTimeout(this.doneTimer);
+    this.doneTimer = window.setTimeout(() => { this.justDone = false; this.render(); }, 1500);
+    this.open = open;
+    this.render();
+  }
+
+  /** ⌘⇧S / Ctrl+Shift+S or a click on the tab after the first run: open or fold the note. */
   toggle() {
+    if (this.phase.kind === "offer") return this.h.accept();
     this.open = !this.open;
     if (!this.open) { this.menuOpen = false; } else { this.qsOpen = false; }
     this.render();
@@ -278,6 +314,10 @@ export class Note {
     if (act === "remove") return this.h.remove();
     if (act === "never-site") return this.h.neverOnSite();
     if (act === "settings") return this.h.openSettings(el.dataset.section ?? "general");
+    if (act === "site-yes") return this.h.answerSite(true);
+    if (act === "site-no") return this.h.answerSite(false);
+    if (act === "reader") return this.h.openReader();
+    if (act === "notnow") { this.open = false; return this.render(); }
   }
 
   // ---- rendering -----------------------------------------------------------------------------------------------
@@ -294,7 +334,9 @@ export class Note {
   private stopSpin() { clearInterval(this.spinTimer); this.spinTimer = 0; }
 
   private tabMark(): { text: string; big: boolean; label: string } {
-    if (this.phase.kind === "reading") return { text: SPIN[this.frame]!, big: true, label: "Cinnabar is reading this article" };
+    if (this.phase.kind === "reading") return { text: SPIN[this.frame]!, big: true, label: `Cinnabar is reading ${this.noun}` };
+    if (this.phase.kind === "offer") return { text: "?", big: true, label: "Cinnabar can highlight this page. Press to start" };
+    if (this.phase.kind === "pdf") return { text: "PDF", big: false, label: `Open the margin note: ${this.phase.card.kind}` };
     if (this.phase.kind === "attention") return { text: "!", big: true, label: "Cinnabar needs you. Open the note" };
     return { text: String(this.visiblePicks().length), big: false, label: `Open the margin note, ${this.visiblePicks().length} highlights` };
   }
@@ -319,8 +361,10 @@ export class Note {
   private body(): string {
     const p = this.phase;
     if (p.kind === "attention") return this.attentionBody(p.what, p.detail);
+    if (p.kind === "offer") return "";
+    if (p.kind === "pdf") return this.pdfBody(p.card);
     if (p.kind === "reading" && !this.result) {
-      return `<div class="spinrow" role="status"><span class="spin" data-spin>${SPIN[this.frame]}</span><span class="reading">Reading the article</span></div>
+      return `<div class="spinrow" role="status"><span class="spin" data-spin>${SPIN[this.frame]}</span><span class="reading">Reading ${this.noun}</span></div>
         <p class="small">Highlights appear on the page in a few seconds. You can keep reading.</p>
         <div class="actions"><button class="btn" data-act="remove">Cancel</button></div>`;
     }
@@ -354,8 +398,17 @@ export class Note {
         ${this.menuOpen ? `<div class="menu" role="menu" aria-label="Default effort"><p class="label" style="padding:6px 12px 4px;color:${this.t.muted}">Default effort</p>${opts}</div>` : ""}
         ${this.bubble ? `<span class="bubble" role="status">${icon(I.check, 13)}${esc(this.bubble)}</span>` : ""}</div>
         <button class="link muted" data-act="settings" data-section="general">Highlight settings${icon(I.out, 13)}</button></div>
-      <div class="prow quit"><button class="link" style="color:${this.t.ink}" data-act="remove">Remove from this page <span style="display:inline-flex;gap:3px"><kbd>⌥</kbd><kbd>⇧</kbd><kbd>X</kbd></span></button>
+      <div class="prow quit"><button class="link" style="color:${this.t.ink}" data-act="remove">Remove from this page <span aria-label="${keyLabel(REMOVE_KEYS())}" style="display:inline-flex;gap:3px">${REMOVE_KEYS().map((k) => `<kbd aria-hidden="true">${k}</kbd>`).join("")}</span></button>
         <button class="link muted" style="text-decoration:underline;text-underline-offset:3px" data-act="never-site">Don’t show on this site</button></div></div>`;
+  }
+
+  private pdfBody(c: PdfCard): string {
+    return `<p class="kicker muted">${esc(c.kind)} <span class="result">· PDF · ${c.pages} page${c.pages === 1 ? "" : "s"}</span></p>
+      ${c.gist ? `<p class="gist">${esc(c.gist)}</p>` : ""}<div class="hr"></div>
+      <p class="red">${esc(c.line)}</p>
+      <div class="actions"><button class="btn primary" data-act="reader" style="gap:8px">Open in Cinnabar reader ${icon(I.out, 14)}</button>
+        <button class="btn" data-act="notnow">Not now</button></div>
+      <p class="small">Chrome’s PDF viewer can’t show highlights, so they open in Cinnabar’s reader. The PDF stays where it is.</p>`;
   }
 
   private attentionBody(what: Attention, detail?: string): string {
@@ -371,6 +424,10 @@ export class Note {
         actions: `<button class="btn primary" data-act="settings" data-section="billing">Change the limit</button><button class="btn" data-act="settings" data-section="library">Open the Library</button>` },
       never: { kicker: "Never sent", title: `${host} is private`, text: "It’s on your never-send list, so nothing from this site leaves your browser.", muted: true,
         actions: `<button class="btn" data-act="settings" data-section="privacy">Manage the list</button>` },
+      askSite: { kicker: "New site", title: `Highlight ${host} automatically?`,
+        text: `Cinnabar will highlight ${this.noun === "the PDF" ? "PDFs" : "articles"} here by itself, starting with this one. Its text is sent to the model, as when you press ${keyText(MARK_KEYS())}.`,
+        actions: `<div class="row2"><button class="btn primary" data-act="site-yes">Yes</button><button class="btn" data-act="site-no">Not here</button></div>
+          <p class="small">Change it any time in Data &amp; privacy › Automatic.</p>` },
       notArticle: { kicker: "Nothing to mark", title: "This doesn’t look like an article", text: "Cinnabar works on articles, essays and posts with a few paragraphs of text.", muted: true,
         actions: `<button class="btn" data-act="remove">Close</button>` },
     };
