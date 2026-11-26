@@ -36,6 +36,14 @@ export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
 export const NEXT_EFFORT: Partial<Record<Effort, Effort>> = { fast: "balanced", balanced: "thorough" };
 
 export const CONFIG = {
+  /** Automatic mode starts once the page has been visible this long, or you scroll past the first screen. */
+  autoDwellMs: 5000,
+  /** Internal only. At or above: reads by itself (on an allowed site). Between: the tab offers "?". Below: nothing. */
+  autoReadAt: 0.85,
+  autoOfferAt: 0.6,
+  /** PDFs are read in parts of this many pages, first part first, up to pdfMaxPages. */
+  pdfChunkPages: 10,
+  pdfMaxPages: 60,
   endpoint: "https://openrouter.ai/api/v1/chat/completions",
   appTitle: "Cinnabar",
   appUrl: "https://cinnabar.page",

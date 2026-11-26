@@ -3,6 +3,8 @@ import { EFFORTS, ROLES, type Settings } from "./types";
 
 export const DEFAULT_SETTINGS: Settings = {
   mode: "byok",
+  when: "auto",
+  autoSites: {},
   apiKey: "",
   effort: "balanced",
   wantGist: true,
@@ -25,6 +27,9 @@ export function normalize(raw: unknown): Settings {
   if (!(EFFORTS as readonly string[]).includes(s.effort)) s.effort = DEFAULT_SETTINGS.effort;
   if (![1, 2, 3].includes(s.density)) s.density = DEFAULT_SETTINGS.density;
   if (s.mode !== "byok" && s.mode !== "cloud") s.mode = "byok";
+  if (s.when !== "click" && s.when !== "auto") s.when = DEFAULT_SETTINGS.when;
+  s.autoSites = Object.fromEntries(Object.entries(s.autoSites && typeof s.autoSites === "object" ? s.autoSites : {})
+    .filter(([k, v]) => typeof k === "string" && k.trim() && typeof v === "boolean"));
   if (!["system", "light", "dark"].includes(s.theme)) s.theme = "system";
   s.roles = { ...DEFAULT_SETTINGS.roles, ...(s.roles ?? {}) };
   for (const r of ROLES) s.roles[r] = s.roles[r] !== false;

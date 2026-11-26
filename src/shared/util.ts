@@ -25,6 +25,16 @@ export function hostMatches(host: string, patterns: string[]): boolean {
   });
 }
 
+export const siteKey = (host: string) => host.toLowerCase().replace(/^www\./, "");
+
+/** The user's Automatic answer for this host (subdomains follow their site): true, false, or undefined if never asked. */
+export function siteAnswer(sites: Record<string, boolean>, host: string): boolean | undefined {
+  const h = siteKey(host);
+  let best: string | undefined;
+  for (const k of Object.keys(sites)) if ((h === k || h.endsWith("." + k)) && (!best || k.length > best.length)) best = k;
+  return best === undefined ? undefined : sites[best];
+}
+
 /** Local calendar date (YYYY-MM-DD), so the daily spending limit resets at the user's midnight, not UTC's. */
 export const today = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
