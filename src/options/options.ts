@@ -8,12 +8,14 @@ import { CONFIG, EFFORT_PLANS } from "../shared/config";
 import { loadSettings, saveSettings } from "../shared/settings";
 import { EFFORTS, ROLES, type Effort, type Role, type Settings, type Theme } from "../shared/types";
 import { connectOpenRouter } from "./oauth";
+import { keyLabel, keyText, MARK_KEYS, REMOVE_KEYS } from "../shared/keys";
+import { siteKey } from "../shared/util";
 
 type Section = "general" | "connection" | "privacy" | "billing" | "library" | "about";
 const SECTIONS: { id: Section; name: string; title: string; sub: string; tabs: string[] }[] = [
   { id: "general", name: "General", title: "General", sub: "How and when highlights appear on a page.", tabs: ["Highlighting", "Highlight types", "Shortcut"] },
   { id: "connection", name: "Connection", title: "Connection", sub: "Choose who runs the model and how much effort it puts into each article.", tabs: ["OpenRouter", "Effort"] },
-  { id: "privacy", name: "Data & privacy", title: "Data & privacy", sub: "What leaves your browser, where it goes, and where it never goes.", tabs: ["What’s sent", "Never send", "Protection"] },
+  { id: "privacy", name: "Data & privacy", title: "Data & privacy", sub: "What leaves your browser, what gets read by itself, and where nothing is ever sent.", tabs: ["What’s sent", "Never send", "Protection", "Automatic"] },
   { id: "billing", name: "Usage & billing", title: "Usage & billing", sub: "What your own OpenRouter key has spent, and the limit you set.", tabs: ["Spending", "Daily limit"] },
   { id: "library", name: "Library", title: "Library", sub: "Every article Cinnabar has read for you. Reopening one costs nothing.", tabs: [] },
   { id: "about", name: "About", title: "About", sub: "Cinnabar marks the lines that matter.", tabs: [] },
@@ -70,7 +72,7 @@ const row = (title: string, hint: string, ctl: string, id?: string) =>
   `<div class="row"><div class="text">${id ? `<label for="${id}">${title}</label>` : `<span>${title}</span>`}${hint ? `<span class="small">${hint}</span>` : ""}</div><div class="ctl">${ctl}</div></div>`;
 const toggle = (key: string, on: boolean, label: string, disabled = false) =>
   `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${key}"${disabled ? " disabled" : ""}></button>`;
-const keys = (ks: string[]) => `<span style="display:inline-flex;gap:6px">${ks.map((k) => `<kbd>${k}</kbd>`).join("")}</span>`;
+const keys = (ks: string[]) => `<span role="img" aria-label="${keyLabel(ks)}" style="display:inline-flex;gap:6px">${ks.map((k) => `<kbd aria-hidden="true">${k}</kbd>`).join("")}</span>`;
 
 async function sidebar(): Promise<string> {
   const sp = await spent();
@@ -99,16 +101,15 @@ function tabs(sec: Section, names: string[], panels: string[]): string {
 
 function general(): string {
   const d = ["Fewer", "Balanced", "More"];
-  const hl = row("When to highlight", "On click keeps everything private until you ask. Automatic reading is coming later.", `<span class="badge">On click</span>`)
-    + row("How much to highlight", `About ${Math.round(2000 / 22 * CONFIG.density[s.density])} highlights on a 2,000-word article.`,
+  const hl = row("How much to highlight", `About ${Math.round(2000 / 22 * CONFIG.density[s.density])} highlights on a 2,000-word article.`,
       `<div style="display:flex;flex-direction:column;gap:6px;width:240px"><input id="density" type="range" min="1" max="3" step="1" value="${s.density}" aria-valuetext="${d[s.density - 1]}">
        <div style="display:flex;justify-content:space-between" class="small"><span>Fewer</span><span>Balanced</span><span>More</span></div></div>`, "density")
     + row("Two-sentence gist", "A short summary at the top of the margin note.", toggle("wantGist", s.wantGist, "Two-sentence gist"))
-    + row("Show the tab on articles", "A glass tab on article pages. For now the tab appears after you press Alt+Shift+H.", toggle("showTab", s.showTab, "Show the tab on articles"));
+    + row("Show the tab on articles", `A glass tab on article pages, after Cinnabar reads one by itself or you press ${keyText(MARK_KEYS())}. Automatic reading lives in Data &amp; privacy.`, toggle("showTab", s.showTab, "Show the tab on articles"));
   const types = ROLES.map((r) => row(`<span style="display:inline-flex;align-items:center;gap:12px"><span style="padding:1px 7px;background:var(--f-${r});font:400 17px/1.35 Newsreader,Georgia,serif">Aa</span>${ROLE_INFO[r][0]}</span>`,
     ROLE_INFO[r][1], toggle(`role:${r}`, s.roles[r], `${ROLE_INFO[r][0]} highlights`))).join("");
-  const sc = row("Mark this article, or open and close the note", "Esc folds the note back into the tab.", keys(["Alt", "Shift", "H"]))
-    + row("Remove Cinnabar from this page", "Highlights and the tab go away until you press Alt+Shift+H again.", keys(["Alt", "Shift", "X"]))
+  const sc = row("Mark this article, or open and close the note", "Esc folds the note back into the tab.", keys(MARK_KEYS()))
+    + row("Remove Cinnabar from this page", `Highlights and the tab go away until you press ${keyText(MARK_KEYS())} again.`, keys(REMOVE_KEYS()))
     + row("Change the shortcuts", "In Chrome’s shortcut settings.", `<button type="button" class="btn quiet" data-act="shortcuts">Change ${svg(ICON.out, 14)}</button>`);
   return tabs("general", SECTIONS[0]!.tabs, [hl, types, sc]);
 }
@@ -143,19 +144,30 @@ function connection(): string {
 function privacy(): string {
   const sent = `<div class="note-box"><span style="color:var(--acc);display:inline-flex;padding-top:2px">${svg(ICON.lock, 18)}</span>
       <div style="display:flex;flex-direction:column;gap:4px"><span class="serif" style="font-size:17px">What leaves your browser</span>
-      <p class="small">Only the article’s sentences, its title and address, and only when you press the button. Never cookies, forms, passwords or the page’s HTML.</p></div></div>`
+      <p class="small">Only the article’s sentences, its title and address: when you press the button, or by itself on sites you allowed in Automatic. Never cookies, forms, passwords or the page’s HTML.</p></div></div>`
     + row("Where it goes", "Your own key: OpenRouter and the model provider behind the Effort level you chose.", "")
     + row("Saved articles", "Your Library is stored only in this browser.", `<a class="btn quiet" href="#library">Library</a>`)
     + row("Share corrections", "When you hide or fix a highlight, send it anonymously to improve the presets.", toggle("shareCorrections", s.shareCorrections, "Share corrections"));
   const chips = s.neverSend.map((h) => `<span class="chip">${esc(h)}<button type="button" aria-label="Remove ${esc(h)}" data-unblock="${esc(h)}">${svg(ICON.x, 14)}</button></span>`).join("");
-  const never = `<p class="small" style="padding-top:4px">Pages on these sites are never sent anywhere. Subdomains are included.</p>
+  const never = `<p class="small" style="padding-top:4px">Pages on these sites are never sent anywhere, by hand or automatically. Subdomains are included.</p>
     <div class="chips">${chips || '<span class="small">No sites yet.</span>'}</div>
     <form data-form="block" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 8px">
       <input id="site" type="text" placeholder="Add a site, e.g. mybank.com" aria-label="Add a site"><button class="btn" type="submit">Add</button>
       <span class="small">or use “Don’t show on this site” in the note</span></form>`;
   const prot = row("Block common private sites", `Email, messaging, documents and payments: ${CONFIG.commonPrivate.slice(0, 4).join(", ")} and more.`, toggle("blockCommon", s.blockCommon, "Block common private sites"))
     + row("Run in incognito windows", "Off unless you allow it in Chrome’s extension settings.", `<button type="button" class="btn quiet" data-act="ext-page">Chrome settings ${svg(ICON.out, 14)}</button>`);
-  return tabs("privacy", SECTIONS[2]!.tabs, [sent, never, prot]);
+  const sites = Object.entries(s.autoSites).sort(([a], [b]) => a.localeCompare(b));
+  const auto = row("Highlight automatically", `Cinnabar highlights articles, papers and reports by itself when it’s sure they’re worth reading. Everything else waits for ${keyText(MARK_KEYS())}.`,
+      toggle("auto", s.when === "auto", "Highlight automatically"))
+    + `<h2 class="label" style="padding-top:20px">Sites allowed for automatic</h2>
+    <p class="small" style="padding:4px 0 8px">The list grows as you read: the first time Cinnabar would highlight a new site by itself, it asks once, and your answer lands here. Sites on Never send are never read.</p>
+    ${sites.map(([h, ok]) => row(esc(h), "", `<span class="badge${ok ? " ok" : ""}">${ok ? "Allowed" : "Not allowed"}</span>
+      <button type="button" class="btn quiet" aria-label="Remove ${esc(h)}" data-unsite="${esc(h)}">${svg(ICON.x, 14)}</button>`)).join("")
+      || '<p class="small" style="padding:8px 0">No sites yet. Cinnabar will ask the first time it can highlight one.</p>'}
+    <form data-form="auto" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0 8px">
+      <input id="autosite" type="text" placeholder="Add a site, e.g. aeon.co" aria-label="Add a site for Automatic">
+      <button class="btn" type="submit" data-allow="1">Allow</button><button class="btn" type="submit" data-allow="0">Don’t allow</button></form>`;
+  return tabs("privacy", SECTIONS[2]!.tabs, [sent, never, prot, auto]);
 }
 
 async function billing(): Promise<string> {
@@ -193,7 +205,7 @@ async function libraryView(): Promise<string> {
       <button type="button" class="btn" data-act="export"${rows.length ? "" : " disabled"}>Export Markdown</button>
       <button type="button" class="btn" data-act="clear"${rows.length ? "" : " disabled"}>Clear all</button></div>
     ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th scope="col">Article</th><th scope="col">Highlights</th><th scope="col">Effort</th><th scope="col">Time</th><th scope="col">When</th><th scope="col" style="text-align:right">Cost</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${body}</tbody></table></div>`
-      : `<p class="empty">Nothing here yet. Press Alt+Shift+H on an article and it will appear here.</p>`}`;
+      : `<p class="empty">Nothing here yet. Press ${keyText(MARK_KEYS())} on an article and it will appear here.</p>`}`;
 }
 
 function about(): string {
@@ -215,18 +227,20 @@ async function render() {
 
 app.addEventListener("click", async (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-step],[data-forget]");
+  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget]");
   if (!el) { if (themeOpen && !t.closest(".theme")) { themeOpen = false; await render(); } return; }
   const d = el.dataset;
   if (d.tab !== undefined) { tabFor[section] = Number(d.tab); return render(); }
   if (d.toggle) {
     const on = el.getAttribute("aria-checked") !== "true";
     if (d.toggle.startsWith("role:")) return update({ roles: { ...s.roles, [d.toggle.slice(5)]: on } });
+    if (d.toggle === "auto") return update({ when: on ? "auto" : "click" });
     return update({ [d.toggle]: on } as Partial<Settings>);
   }
   if (d.effort) return update({ effort: d.effort as Effort });
   if (d.themePick) { themeOpen = false; return update({ theme: d.themePick as Theme }); }
   if (d.unblock) return update({ neverSend: s.neverSend.filter((h) => h !== d.unblock) });
+  if (d.unsite) { const { [d.unsite]: _gone, ...rest } = s.autoSites; return update({ autoSites: rest }); }
   if (d.step) return update({ dailyLimitUsd: Math.max(0, Math.round((s.dailyLimitUsd + Number(d.step)) * 100) / 100) });
   if (d.forget) { await cacheRemove(d.forget); return render(); }
   switch (d.act) {
@@ -258,10 +272,18 @@ app.addEventListener("input", async (e) => {
   if (t.id === "q") { query = t.value; await render(); }
 });
 
+const hostOf = (v: string) => siteKey(v.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, ""));
+
 app.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const input = document.getElementById("site") as HTMLInputElement | null;
-  const host = (input?.value ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+  const form = e.target as HTMLFormElement;
+  if (form.dataset.form === "auto") {
+    const host = hostOf((document.getElementById("autosite") as HTMLInputElement | null)?.value ?? "");
+    const allow = ((e as SubmitEvent).submitter as HTMLElement | null)?.dataset.allow !== "0";
+    if (host) await update({ autoSites: { ...s.autoSites, [host]: allow } });
+    return;
+  }
+  const host = hostOf((document.getElementById("site") as HTMLInputElement | null)?.value ?? "");
   if (host && !s.neverSend.includes(host)) await update({ neverSend: [...s.neverSend, host] });
 });
 
