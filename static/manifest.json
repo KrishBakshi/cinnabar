@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Cinnabar",
+  "version": "0.1.0",
+  "description": "Marks the lines that matter in any article: thesis, evidence, references, definitions and takeaways.",
+  "minimum_chrome_version": "128",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage", "identity"],
+  "host_permissions": ["https://openrouter.ai/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_title": "Cinnabar: mark this article (Alt+Shift+H)",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Mark this article, or open and close the note"
+    },
+    "remove-from-page": {
+      "suggested_key": { "default": "Alt+Shift+X" },
+      "description": "Remove Cinnabar from this page"
+    }
+  },
+  "options_page": "options.html",
+  "web_accessible_resources": [
+    { "resources": ["fonts/*.woff2"], "matches": ["<all_urls>"], "use_dynamic_url": true }
+  ]
+}
