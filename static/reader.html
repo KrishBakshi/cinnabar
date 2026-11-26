@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinnabar reader</title>
+<style>
+  :root { --acc: #C23B22; --ink: #1C1917; --muted: #68625D; --hair: #E6E3DE; --bg: #EDEBE7; }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; background: var(--bg); color: var(--ink); font: 13.5px/1.4 "Instrument Sans", system-ui, sans-serif }
+  .bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--hair) }
+  .brand { font: 500 18px/1 Newsreader, Georgia, serif } .dot { width: 6px; height: 6px; background: var(--acc) }
+  .sep { width: 1px; height: 18px; background: var(--hair) }
+  #name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .mono { font: 12px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--muted) }
+  #chrome { color: var(--acc); text-decoration: none; white-space: nowrap } #chrome:hover { text-decoration: underline }
+  #limit { padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--hair); color: var(--muted) }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 24px 96px; min-height: calc(100% - 48px) }
+  .page { position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25) }
+  .page canvas { position: absolute; inset: 0; display: block }
+  .empty { margin-top: 80px; color: var(--muted); font-size: 15px }
+  /* pdf.js text layer (from pdf_viewer.css): invisible text on top of the canvas, so highlights and selection line up. */
+  .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; transform-origin: 0 0; z-index: 0;
+    -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; mix-blend-mode: multiply;
+    --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)) }
+  .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0% }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0;
+    font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)) }
+  .textLayer .markedContent { display: contents }
+  .textLayer ::selection { background: rgba(194, 59, 34, .25) }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <span class="brand">Cinnabar</span><span class="dot" aria-hidden="true"></span><span class="sep"></span>
+    <span id="name">PDF</span>
+    <span class="mono"><span id="now">1</span> <span id="count"></span></span><span class="sep"></span>
+    <a id="chrome" href="#">Open in Chrome’s viewer ↗</a>
+  </header>
+  <p id="limit" hidden>Cinnabar highlights the first 60 pages. The rest are shown without highlights.</p>
+  <main id="pages" aria-label="PDF pages"></main>
+  <script type="module" src="reader.js"></script>
+</body>
+</html>
