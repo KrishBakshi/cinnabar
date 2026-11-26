@@ -11,6 +11,11 @@ const targets = [
   // Injected with chrome.scripting.executeScript, which needs a classic script, not a module.
   { entry: "src/content/index.ts", name: "content.js", format: "iife" as const },
   { entry: "src/options/options.ts", name: "options.js", format: "esm" as const },
+  // Runs on every page (manifest content_scripts) and only acts in Automatic mode, once you are reading.
+  { entry: "src/content/auto.ts", name: "auto.js", format: "iife" as const },
+  // pdf.js: text of PDFs for the card (offscreen document), and the reader that draws highlights on PDFs.
+  { entry: "src/offscreen/index.ts", name: "offscreen.js", format: "esm" as const },
+  { entry: "src/reader/index.ts", name: "reader.js", format: "esm" as const },
 ];
 
 for (const t of targets) {
@@ -23,6 +28,12 @@ for (const t of targets) {
 }
 
 await cp("static", out, { recursive: true });
+// pdf.js worker, standard fonts and character maps, loaded from the extension itself.
+const pdfjs = "node_modules/pdfjs-dist";
+await cp(`${pdfjs}/build/pdf.worker.min.mjs`, `${out}/pdf.worker.min.mjs`);
+await cp(`${pdfjs}/standard_fonts`, `${out}/pdfjs/standard_fonts`, { recursive: true });
+await cp(`${pdfjs}/cmaps`, `${out}/pdfjs/cmaps`, { recursive: true });
+await cp(`${pdfjs}/wasm`, `${out}/pdfjs/wasm`, { recursive: true });
 for (const need of ["icons/128.png", "fonts/newsreader-400.woff2"]) {
   if (!existsSync(`${out}/${need}`)) console.warn(`Missing ${need}: run "bun run icons" and "bun run fonts" first.`);
 }
