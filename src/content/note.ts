@@ -4,6 +4,7 @@
  * left alone it dissolves to 45% until you point at it. Square corners, like everything else Cinnabar draws.
  * It sits near the top of the right edge. Opening, it stretches out into the note's red header bar, then the note drops
  * down from that bar; closing runs the same way back. A finished run opens the note by itself.
+ * Hovering a highlight shows its role (and its source, for references) in a small label by the cursor.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -32,6 +33,10 @@ export interface Handlers {
 }
 
 const ROLE_NAME: Record<Role, string> = { thesis: "Thesis", evidence: "Evidence", reference: "Reference", definition: "Definition", takeaway: "Takeaway" };
+const ROLE_ABOUT: Record<Role, string> = {
+  thesis: "A key claim that carries the argument", evidence: "A result that backs a claim", reference: "A cited study, report or source",
+  definition: "A term the author relies on", takeaway: "Something to act on",
+};
 /**
  * Distance of the tab from the top of the window: below most site headers, beside the headline. 104 px = the first
  * guess (72) plus one cursor's height (32), so it clears toolbars pinned to the top-right, like a zoom control.
@@ -84,6 +89,12 @@ button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outlin
 .note.closing .body,.note.closing .head>*{opacity:0;transition:opacity .1s ease}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.tip{position:fixed;left:0;top:0;z-index:4;pointer-events:none;display:flex;flex-direction:column;gap:3px;max-width:280px;padding:8px 10px;
+  background:${t.ink};color:${t.surface};font:400 12px/1.4 ${SANS};opacity:0;transform:translateY(3px);transition:opacity .12s ease,transform .12s ease}
+.tip.on{opacity:1;transform:none}
+.tip b{display:inline-flex;align-items:center;gap:7px;font:600 12.5px/1.3 ${SANS}}
+.tip i{display:block;width:12px;height:9px;flex:none}
+.tip span{opacity:.78}
 .head{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 14px;background:${t.acc};color:${t.on}}
 .label{font:600 11px/1.3 ${SANS};letter-spacing:.09em;text-transform:uppercase}
 .x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;background:transparent;color:${t.on};cursor:pointer}
@@ -123,7 +134,7 @@ kbd{display:inline-block;padding:2px 6px;border:1px solid ${t.hair};border-botto
 .reading{font:400 17px/1.35 ${SERIF}}
 .red{font:500 17px/1.35 ${SERIF};color:${t.acc}}
 .row2{display:flex;gap:8px}.row2 .btn{width:auto;flex:1}
-@media (prefers-reduced-motion:reduce){.tab,.note,.chev{transition:none}.note.open,.note.closing,.note.open .body,.note.open .head>*{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.tab,.note,.chev,.tip{transition:none}.note.open,.note.closing,.note.open .body,.note.open .head>*{animation:none}}`;
 }
 
 type Phase = { kind: "reading"; again: boolean } | { kind: "result" } | { kind: "attention"; what: Attention; detail?: string }
@@ -153,7 +164,11 @@ export class Note {
   private highlightStyle = document.createElement("style");
   private paintTimers: number[] = [];
   private onKey = (e: KeyboardEvent) => this.key(e);
+  private onMove = (e: MouseEvent) => this.hover(e);
+  private onScroll = () => this.tipEl.classList.remove("on");
+  private hoverFrame = 0;
   private wasOpen = false;
+  private tipEl!: HTMLElement;
   private noteEl!: HTMLElement;
   private bodyEl!: HTMLElement;
   private tabEl!: HTMLButtonElement;
@@ -178,14 +193,18 @@ export class Note {
         <header class="head">${pil(20)}<span class="label">In the margin</span>
           <button class="x" data-act="close" aria-label="Close the margin note">${icon(I.x, 16)}</button></header>
         <div class="body"></div></aside>
-      <button class="tab" data-act="tab">${pil(20)}<span class="mark"></span></button></div>`;
+      <button class="tab" data-act="tab">${pil(20)}<span class="mark"></span></button></div>
+      <div class="tip" role="tooltip"></div>`;
     this.noteEl = this.root.querySelector(".note")!;
     this.bodyEl = this.root.querySelector(".body")!;
     this.tabEl = this.root.querySelector(".tab")!;
     this.markEl = this.root.querySelector(".mark")!;
+    this.tipEl = this.root.querySelector(".tip")!;
     this.root.addEventListener("click", (e) => this.click(e));
     this.noteEl.addEventListener("animationend", (e) => { if (e.animationName === "fold") { this.noteEl.classList.remove("closing"); this.render(); } });
     document.addEventListener("keydown", this.onKey, true);
+    document.addEventListener("mousemove", this.onMove, { passive: true });
+    window.addEventListener("scroll", this.onScroll, { passive: true, capture: true });
     this.render();
   }
 
@@ -195,6 +214,9 @@ export class Note {
     this.paintTimers.forEach(clearTimeout);
     clearInterval(this.spinTimer); clearTimeout(this.doneTimer); clearTimeout(this.bubbleTimer); clearTimeout(this.dimTimer);
     document.removeEventListener("keydown", this.onKey, true);
+    document.removeEventListener("mousemove", this.onMove);
+    window.removeEventListener("scroll", this.onScroll, { capture: true });
+    cancelAnimationFrame(this.hoverFrame);
     this.highlightStyle.remove();
     this.host.remove();
   }
@@ -372,6 +394,27 @@ export class Note {
     if (this.phase.kind === "pdf") return { text: "PDF", big: false, label: `Open the margin note: ${this.phase.card.kind}` };
     if (this.phase.kind === "attention") return { text: "!", big: true, label: "Cinnabar needs you. Open the note" };
     return { text: String(this.visiblePicks().length), big: false, label: `Open the margin note, ${this.visiblePicks().length} highlights` };
+  }
+
+  /** Hovering a highlight: a small label by the cursor with its role, and its source when it is a reference. */
+  private hover(e: MouseEvent) {
+    if (this.hoverFrame) return;
+    const x = e.clientX, y = e.clientY, overUs = e.composedPath().includes(this.host);
+    this.hoverFrame = requestAnimationFrame(() => {
+      this.hoverFrame = 0;
+      const hit = overUs || this.phase.kind !== "result" ? undefined : this.visiblePicks().find((p) => {
+        for (const r of this.byId.get(p.i)!.range!.getClientRects()) if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+        return false;
+      });
+      if (!hit) { this.tipEl.classList.remove("on"); return; }
+      const src = hit.source?.trim();
+      this.tipEl.innerHTML = `<b><i style="background:${this.t.fill[hit.role]};box-shadow:inset 0 0 0 1.5px ${this.t.mark[hit.role]}"></i>${ROLE_NAME[hit.role]}</b>`
+        + `<span>${src ? esc(src) + (hit.source_type ? ` · ${hit.source_type} source` : "") : ROLE_ABOUT[hit.role]}</span>`;
+      const w = this.tipEl.offsetWidth || 220;
+      this.tipEl.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - w - 8))}px`;
+      this.tipEl.style.top = `${Math.min(y + 18, innerHeight - 60)}px`;
+      this.tipEl.classList.add("on");
+    });
   }
 
   private render() {
