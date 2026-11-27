@@ -13,7 +13,9 @@ export interface Tokens {
   ok: string;
   fill: Record<Role, string>;
   mark: Record<Role, string>;
+  /** The tab: liquid glass. Never filled red; only its ¶ and mark turn cinnabar while it works or needs you. */
   glass: string;
+  glassHover: string;
   glassInk: string;
 }
 
@@ -22,7 +24,8 @@ export const LIGHT: Tokens = {
   acc: "#C23B22", on: "#FFFFFF", ok: "#2F7A44",
   fill: { thesis: "#F2D37C", evidence: "#CFDEBF", reference: "#F1CBB6", definition: "#DDD3E7", takeaway: "#C9DBE9" },
   mark: { thesis: "#B88A12", evidence: "#4F7A3A", reference: "#B4572E", definition: "#6E5A92", takeaway: "#2F6690" },
-  glass: "background: rgba(255,255,255,0.55); backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%); border: 1px solid rgba(28,25,23,0.10); box-shadow: 0 4px 16px rgba(28,25,23,0.08)",
+  glass: "background: linear-gradient(160deg, rgba(255,255,255,0.46), rgba(255,255,255,0.16)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); border: 1px solid rgba(255,255,255,0.6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(28,25,23,0.05), 0 0 0 0.5px rgba(28,25,23,0.12), 0 6px 20px rgba(28,25,23,0.08)",
+  glassHover: "background: linear-gradient(160deg, rgba(255,255,255,0.72), rgba(255,255,255,0.40)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(28,25,23,0.05), 0 0 0 0.5px rgba(28,25,23,0.14), 0 8px 24px rgba(28,25,23,0.12)",
   glassInk: "rgba(28,25,23,0.72)",
 };
 
@@ -31,7 +34,8 @@ export const DARK: Tokens = {
   acc: "#E2553A", on: "#141312", ok: "#7FC08E",
   fill: { thesis: "#5C4B17", evidence: "#2E4A2B", reference: "#5A2E20", definition: "#3D3350", takeaway: "#21384C" },
   mark: { thesis: "#E6C25A", evidence: "#9CC98A", reference: "#F0956E", definition: "#B9A6DA", takeaway: "#8DBBE0" },
-  glass: "background: rgba(28,27,25,0.50); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 4px 16px rgba(0,0,0,0.35)",
+  glass: "background: linear-gradient(160deg, rgba(48,46,43,0.50), rgba(28,27,25,0.26)); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); border: 1px solid rgba(255,255,255,0.16); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 6px 20px rgba(0,0,0,0.35)",
+  glassHover: "background: linear-gradient(160deg, rgba(58,56,53,0.68), rgba(36,35,33,0.44)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 24px rgba(0,0,0,0.42)",
   glassInk: "rgba(237,235,231,0.85)",
 };
 

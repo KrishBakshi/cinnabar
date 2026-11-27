@@ -1,6 +1,7 @@
 /**
  * Everything Cinnabar shows on a page: the highlights, the tab on the page edge, and the margin note it grows into.
- * The tab is glass at rest and cinnabar only when active (hover, working, just finished, needs you).
+ * The tab is liquid glass in every state. Only its ¶ and mark turn cinnabar while it works, just finished or needs you.
+ * Square corners, like everything else Cinnabar draws.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -50,8 +51,11 @@ function css(t: Tokens): string {
 *{box-sizing:border-box;margin:0}
 .wrap{position:fixed;right:0;top:50%;width:0;height:0;z-index:2147483646;font-family:${SANS};color:${t.ink}}
 .tab{position:absolute;right:0;top:-38px;width:40px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;transition:background-color .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease,opacity .16s ease}
-.tab:hover,.tab.active{background:${t.acc};color:${t.on};border-color:${t.acc};box-shadow:0 4px 16px rgba(194,59,34,.25);backdrop-filter:none}
+  padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;border-radius:0;outline:none;-webkit-tap-highlight-color:transparent;
+  transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tab{background:${t.dark ? "rgba(28,27,25,.9)" : "rgba(255,255,255,.9)"}}}
+.tab:hover{${t.glassHover};border-right:0}
+.tab.active{color:${t.acc}}
 .tab.hidden{opacity:0;pointer-events:none}
 .tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
 button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
