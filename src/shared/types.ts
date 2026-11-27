@@ -53,6 +53,9 @@ export interface Settings {
   autoSites: Record<string, boolean>;
   apiKey: string;
   effort: Effort;
+  /** Models you wrote in Settings › Connection › Models. Empty uses the example for your Effort level. */
+  primaryModel: string;
+  backupModel: string;
   wantGist: boolean;
   /** 1 = fewer, 2 = balanced, 3 = more. */
   density: 1 | 2 | 3;

@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSites: {},
   apiKey: "",
   effort: "balanced",
+  primaryModel: "",
+  backupModel: "",
   wantGist: true,
   density: 2,
   roles: { thesis: true, evidence: true, reference: true, definition: true, takeaway: true },
@@ -36,6 +38,7 @@ export function normalize(raw: unknown): Settings {
   s.neverSend = Array.isArray(s.neverSend) ? s.neverSend.filter((x) => typeof x === "string" && x.trim()) : [];
   s.dailyLimitUsd = Number.isFinite(s.dailyLimitUsd) && s.dailyLimitUsd >= 0 ? s.dailyLimitUsd : DEFAULT_SETTINGS.dailyLimitUsd;
   s.apiKey = typeof s.apiKey === "string" ? s.apiKey.trim() : "";
+  for (const f of ["primaryModel", "backupModel"] as const) s[f] = typeof s[f] === "string" ? s[f].trim().slice(0, 200) : "";
   return s;
 }
 
