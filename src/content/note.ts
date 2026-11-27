@@ -3,7 +3,7 @@
  * The tab is liquid glass in every state. Only its ¶ and mark turn cinnabar while it works, just finished or needs you;
  * left alone it dissolves to 45% until you point at it. Square corners, like everything else Cinnabar draws.
  * It sits near the top of the right edge. Opening, it stretches out into the note's red header bar, then the note drops
- * down from that bar; closing runs the same way back.
+ * down from that bar; closing runs the same way back. A finished run opens the note by itself.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -218,6 +218,8 @@ export class Note {
     this.justDone = true;
     clearTimeout(this.doneTimer);
     this.doneTimer = window.setTimeout(() => { this.justDone = false; this.render(); }, 1500);
+    this.open = true; // a finished run shows its note; × or Esc folds it back into the tab
+    this.qsOpen = false; this.menuOpen = false;
     this.render();
   }
 
