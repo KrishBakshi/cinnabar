@@ -1,6 +1,7 @@
 /**
- * Fixed configuration. Users never choose model IDs: they pick an Effort level and Cinnabar maps it to an ordered
- * model list (main model first, then backups), sent with every request as `models`. See docs/openrouter-byok.md.
+ * Fixed configuration. Each Effort level maps to an ordered model list (main model first, then backups), sent with
+ * every request as `models`. The first two are the grey examples in Settings › Connection › Models; a model you write
+ * there takes that slot (src/shared/models.ts). See docs/openrouter-byok.md.
  * The map is built in for now; later it will be fetched from cinnabar.page and cached, with this as the fallback.
  */
 import type { Effort, Reasoning } from "./types";
@@ -11,24 +12,22 @@ export interface EffortPlan {
   use: string;
   models: string[];
   reasoning: Reasoning;
-  /** Rough cost per article with your own key, for the Effort cards. */
-  costHint: string;
 }
 
 /** From bench/findings.md in highlight-reasoning-extension (free variants, 3 articles). Re-run before release. */
 export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
   fast: {
     label: "Fast", speed: "Instant", use: "News and short posts",
-    models: ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"], reasoning: "low", costHint: "Free models",
+    models: ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"], reasoning: "low",
   },
   balanced: {
     label: "Balanced", speed: "Quick", use: "Most articles",
     models: ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
-    reasoning: "low", costHint: "Free models",
+    reasoning: "low",
   },
   thorough: {
     label: "Thorough", speed: "Takes a while", use: "Research and long essays",
-    models: ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], reasoning: "medium", costHint: "Free models",
+    models: ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], reasoning: "medium",
   },
 };
 

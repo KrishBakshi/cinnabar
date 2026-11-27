@@ -3,7 +3,9 @@
  * Every control saves as it changes. The section comes from the URL hash (#general, #connection, ...).
  */
 import { bytesInUse, cacheClear, cacheRemove, library, spent, type LibraryRow } from "../background/store";
+import { catalog } from "../background/models";
 import { testKey } from "../background/openrouter";
+import { checkModel, exampleModels, type Check, type Slot } from "../shared/models";
 import { CONFIG, EFFORT_PLANS } from "../shared/config";
 import { loadSettings, saveSettings } from "../shared/settings";
 import { EFFORTS, ROLES, type Effort, type Role, type Settings, type Theme } from "../shared/types";
@@ -14,7 +16,7 @@ import { siteKey } from "../shared/util";
 type Section = "general" | "connection" | "privacy" | "billing" | "library" | "about";
 const SECTIONS: { id: Section; name: string; title: string; sub: string; tabs: string[] }[] = [
   { id: "general", name: "General", title: "General", sub: "How and when highlights appear on a page.", tabs: ["Highlighting", "Highlight types", "Shortcut"] },
-  { id: "connection", name: "Connection", title: "Connection", sub: "Choose who runs the model and how much effort it puts into each article.", tabs: ["OpenRouter", "Effort"] },
+  { id: "connection", name: "Connection", title: "Connection", sub: "Who pays, which models read your articles, and how carefully.", tabs: ["OpenRouter", "Models", "Effort"] },
   { id: "privacy", name: "Data & privacy", title: "Data & privacy", sub: "What leaves your browser, what gets read by itself, and where nothing is ever sent.", tabs: ["What’s sent", "Never send", "Protection", "Automatic"] },
   { id: "billing", name: "Usage & billing", title: "Usage & billing", sub: "What your own OpenRouter key has spent, and the limit you set.", tabs: ["Spending", "Daily limit"] },
   { id: "library", name: "Library", title: "Library", sub: "Every article Cinnabar has read for you. Reopening one costs nothing.", tabs: [] },
@@ -33,6 +35,7 @@ const ICON = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/>',
 };
 const svg = (d: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -45,6 +48,9 @@ const tabFor: Partial<Record<Section, number>> = {};
 let themeOpen = false;
 let keyStatus: { kind: "idle" | "checking" | "ok" | "bad"; text: string } = { kind: "idle", text: "" };
 let query = "";
+/** Name checks for the model fields: what was checked and what OpenRouter's list said. */
+const checks: Record<Slot, { name: string; result: Check | "checking" }> = { primary: { name: "", result: "empty" }, backup: { name: "", result: "empty" } };
+const checkTimers: Partial<Record<Slot, number>> = {};
 let savedTimer = 0;
 
 const app = document.getElementById("app")!;
@@ -68,8 +74,9 @@ async function update(patch: Partial<Settings>, rerender = true) {
 
 // ---- pieces ------------------------------------------------------------------------------------------------------
 
-const row = (title: string, hint: string, ctl: string, id?: string) =>
-  `<div class="row"><div class="text">${id ? `<label for="${id}">${title}</label>` : `<span>${title}</span>`}${hint ? `<span class="small">${hint}</span>` : ""}</div><div class="ctl">${ctl}</div></div>`;
+/** `stack`: a field with notes under it, top-aligned in a fixed-width column. */
+const row = (title: string, hint: string, ctl: string, id?: string, stack = false) =>
+  `<div class="row${stack ? " top" : ""}"><div class="text">${id ? `<label for="${id}">${title}</label>` : `<span>${title}</span>`}${hint ? `<span class="small">${hint}</span>` : ""}</div><div class="ctl${stack ? " stack" : ""}">${ctl}</div></div>`;
 const toggle = (key: string, on: boolean, label: string, disabled = false) =>
   `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${key}"${disabled ? " disabled" : ""}></button>`;
 const keys = (ks: string[]) => `<span role="img" aria-label="${keyLabel(ks)}" style="display:inline-flex;gap:6px">${ks.map((k) => `<kbd aria-hidden="true">${k}</kbd>`).join("")}</span>`;
@@ -125,20 +132,88 @@ function connection(): string {
     ? (s.apiKey ? `<span class="status"><i></i>Key saved · not checked yet</span>` : `<span class="status"><i></i>No key yet</span>`)
     : `<span class="status ${keyStatus.kind === "ok" ? "ok" : keyStatus.kind === "bad" ? "bad" : ""}"><i></i>${esc(keyStatus.text)}</span>`;
   const masked = s.apiKey ? `${s.apiKey.slice(0, 6)}••••••••${s.apiKey.slice(-4)}` : "";
-  const or = row("Connect your account", "Sign in on openrouter.ai. It creates a key just for Cinnabar, with a $5 limit you can change there.",
+  const or = row("Connect your account", "Sign in on openrouter.ai. It creates a key just for Cinnabar, so there’s nothing to copy.",
       `<button type="button" class="btn primary" data-act="connect">Connect with OpenRouter ${svg(ICON.out, 15)}</button>`)
-    + row("Or paste a key", `Get one at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. Stored only in this browser.`,
-      `<input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="${masked || "sk-or-…"}" aria-label="OpenRouter key">
-       <button type="button" class="btn" data-act="save-key">Save</button><button type="button" class="btn" data-act="test-key"${s.apiKey ? "" : " disabled"}>Test</button>`, "key")
-    + row("Status", "Checked when you save or press Test.", st + (s.apiKey ? `<button type="button" class="btn quiet" data-act="forget-key">Remove key</button>` : ""));
-  const effort = `<p class="small" style="padding-top:4px">The same three levels everywhere. Cinnabar picks the models behind each one and keeps them current.</p>
+    + row("Or paste a key", "Already have one? Paste it here. Stored only in this browser.",
+      `<div class="pair"><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="${masked || "sk-or-v1-…"}" aria-label="OpenRouter key">
+       <button type="button" class="btn" data-act="save-key">Save</button></div>
+       <span class="small">Get one at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>.</span>`, "key", true)
+    + row("Status", "Checked when you connect or paste a key.", st + (s.apiKey ? `<button type="button" class="btn quiet" data-act="test-key">Check again</button><button type="button" class="btn quiet" data-act="forget-key">Remove key</button>` : ""));
+  const models = `<div class="note-box" style="margin:4px 0 8px;padding:14px 18px"><span class="muted" style="display:inline-flex;padding-top:1px">${svg(ICON.info, 16)}</span>
+      <p class="small" style="color:var(--ink)">Write any model on OpenRouter, the way OpenRouter names it: <span class="mono">provider/model</span>. Leave a field empty and Cinnabar uses the example shown in grey. The examples follow your Effort level and we keep them current.</p></div>`
+    + modelRow("primary", "Primary model", "Reads every article.")
+    + modelRow("backup", "Backup model", "Used only when the primary is busy or fails.")
+    + `<p class="small" style="padding:16px 0 0;border-top:1px solid var(--hair)">Names are checked against OpenRouter’s public model list as you type. Your key isn’t used and nothing is charged.</p>`;
+  const effort = `<p class="small" style="padding-top:4px">How much care goes into each article. You can also change it from the margin note.</p>
     <div class="cards" role="radiogroup" aria-label="Effort">${EFFORTS.map((e) => {
       const p = EFFORT_PLANS[e];
       return `<button type="button" class="card" role="radio" aria-checked="${s.effort === e}" data-effort="${e}">
         <span style="display:flex;align-items:center;gap:10px;padding-bottom:6px"><span class="dot"></span><span class="serif" style="font-size:17px">${p.label}</span></span>
-        <span style="font-weight:500">${p.speed}</span><span class="small">${p.use}</span><span class="small" style="padding-top:4px">${p.costHint}</span></button>`;
+        <span style="font-weight:500">${p.speed}</span><span class="small">${p.use}</span></button>`;
     }).join("")}</div>`;
-  return modes + tabs("connection", SECTIONS[1]!.tabs, [or, effort]);
+  return modes + tabs("connection", SECTIONS[1]!.tabs, [or, models, effort]);
+}
+
+const FIELD: Record<Slot, "primaryModel" | "backupModel"> = { primary: "primaryModel", backup: "backupModel" };
+
+function modelRow(slot: Slot, title: string, hint: string): string {
+  const value = s[FIELD[slot]];
+  return row(title, hint, `<span class="field"><input id="${slot}" type="text" class="model${noteState(slot) === "bad" ? " bad" : ""}" value="${esc(value)}"
+      placeholder="${esc(exampleModels(s.effort)[slot])}" spellcheck="false" autocomplete="off" aria-describedby="${slot}-note">
+      <button type="button" class="clear" data-clear="${slot}" aria-label="Clear and use the example"${value ? "" : " hidden"}>${svg(ICON.x, 14)}</button></span>
+    <span id="${slot}-note" class="notes" aria-live="polite">${modelNote(slot)}</span>`, slot, true);
+}
+
+function noteState(slot: Slot): "example" | "checking" | "ok" | "bad" | "plain" {
+  const v = s[FIELD[slot]];
+  if (!v) return "example";
+  const c = checks[slot];
+  if (c.name !== v || c.result === "checking") return "checking";
+  return c.result === "found" ? "ok" : c.result === "missing" || c.result === "malformed" ? "bad" : "plain";
+}
+
+function modelNote(slot: Slot): string {
+  const ex = exampleModels(s.effort)[slot];
+  const line = (kind: "ok" | "bad" | "", mark: string, text: string) =>
+    `<span class="check ${kind}">${mark ? `<b>${mark}</b>` : ""}<span>${text}</span></span>`;
+  const until = line("", "", `Until it’s fixed, Cinnabar uses the example ${slot}.`);
+  switch (noteState(slot)) {
+    case "example": return line("", "", `Example.${ex.endsWith(":free") ? " Free on OpenRouter." : ""} Leave it empty to use it.`);
+    case "checking": return line("", "", "Checking OpenRouter…");
+    case "ok": return line("ok", "✓", "Found on OpenRouter");
+    case "plain": return line("", "", "Couldn’t reach OpenRouter to check this name. Cinnabar will try it as written.");
+    case "bad": return (checks[slot].result === "malformed"
+      ? line("bad", "!", "Write it as provider/model, the way OpenRouter names it.")
+      : line("bad", "!", "Not found on OpenRouter. Check the spelling.")) + until;
+  }
+}
+
+/** Shows the field's note and border without redrawing the page, so typing keeps its place. */
+function paintModel(slot: Slot) {
+  const input = document.getElementById(slot) as HTMLInputElement | null;
+  if (!input) return;
+  input.classList.toggle("bad", noteState(slot) === "bad");
+  input.parentElement?.querySelector<HTMLElement>(".clear")?.toggleAttribute("hidden", !input.value);
+  const note = document.getElementById(`${slot}-note`);
+  if (note) note.innerHTML = modelNote(slot);
+}
+
+async function runCheck(slot: Slot) {
+  const name = s[FIELD[slot]];
+  if (!name) { checks[slot] = { name, result: "empty" }; return paintModel(slot); }
+  checks[slot] = { name, result: "checking" }; paintModel(slot);
+  let result = checkModel(name, await catalog());
+  if (result === "missing") result = checkModel(name, await catalog(true)); // a model added since the list was saved
+  if (s[FIELD[slot]] !== name) return; // typed on meanwhile
+  checks[slot] = { name, result };
+  paintModel(slot);
+}
+
+function checkSoon(slot: Slot) {
+  clearTimeout(checkTimers[slot]);
+  checks[slot] = { name: s[FIELD[slot]], result: "checking" };
+  paintModel(slot);
+  checkTimers[slot] = window.setTimeout(() => void runCheck(slot), 400);
 }
 
 function privacy(): string {
@@ -221,13 +296,16 @@ async function render() {
   const focusId = (document.activeElement as HTMLElement | null)?.id;
   app.innerHTML = `${await sidebar()}<main><header><div style="display:flex;align-items:baseline"><h1>${meta.title}</h1><span id="saved" class="saved" role="status">✓ Saved</span></div><p class="sub">${meta.sub}</p></header>${content}</main>`;
   if (focusId) (document.getElementById(focusId) as HTMLElement | null)?.focus();
+  for (const slot of ["primary", "backup"] as const) {
+    if (document.getElementById(slot) && s[FIELD[slot]] && checks[slot].name !== s[FIELD[slot]]) void runCheck(slot);
+  }
 }
 
 // ---- events ------------------------------------------------------------------------------------------------------
 
 app.addEventListener("click", async (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget]");
+  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-clear]");
   if (!el) { if (themeOpen && !t.closest(".theme")) { themeOpen = false; await render(); } return; }
   const d = el.dataset;
   if (d.tab !== undefined) { tabFor[section] = Number(d.tab); return render(); }
@@ -238,6 +316,12 @@ app.addEventListener("click", async (e) => {
     return update({ [d.toggle]: on } as Partial<Settings>);
   }
   if (d.effort) return update({ effort: d.effort as Effort });
+  if (d.clear) {
+    const slot = d.clear as Slot;
+    await update({ [FIELD[slot]]: "" } as Partial<Settings>);
+    checks[slot] = { name: "", result: "empty" };
+    return document.getElementById(slot)?.focus();
+  }
   if (d.themePick) { themeOpen = false; return update({ theme: d.themePick as Theme }); }
   if (d.unblock) return update({ neverSend: s.neverSend.filter((h) => h !== d.unblock) });
   if (d.unsite) { const { [d.unsite]: _gone, ...rest } = s.autoSites; return update({ autoSites: rest }); }
@@ -270,6 +354,11 @@ app.addEventListener("input", async (e) => {
   const t = e.target as HTMLInputElement;
   if (t.id === "density") return update({ density: Number(t.value) as 1 | 2 | 3 });
   if (t.id === "q") { query = t.value; await render(); }
+  if (t.id === "primary" || t.id === "backup") {
+    const slot = t.id;
+    await update({ [FIELD[slot]]: t.value } as Partial<Settings>, false);
+    checkSoon(slot);
+  }
 });
 
 const hostOf = (v: string) => siteKey(v.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, ""));
@@ -313,6 +402,9 @@ function readHash() {
 
 window.addEventListener("hashchange", () => { readHash(); themeOpen = false; void render(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && themeOpen) { themeOpen = false; void render(); } });
+app.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.target as HTMLElement).id === "key") (app.querySelector('[data-act="save-key"]') as HTMLElement | null)?.click();
+});
 
 void (async () => {
   s = await loadSettings();
