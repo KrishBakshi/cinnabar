@@ -53,7 +53,8 @@ function css(t: Tokens): string {
   padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;transition:background-color .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease,opacity .16s ease}
 .tab:hover,.tab.active{background:${t.acc};color:${t.on};border-color:${t.acc};box-shadow:0 4px 16px rgba(194,59,34,.25);backdrop-filter:none}
 .tab.hidden{opacity:0;pointer-events:none}
-.tab:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
+.tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
+button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
 .note{position:absolute;right:0;top:0;transform:translateY(-50%);width:320px;background:${t.surface};border:1px solid ${t.hair};border-right:0;
   clip-path:inset(calc(50% - 38px) 0 calc(50% - 38px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden;
@@ -280,7 +281,9 @@ export class Note {
       if (this.menuOpen) { this.menuOpen = false; this.render(); e.stopPropagation(); return; }
       if (this.open) {
         this.open = false; this.render();
-        (this.root.querySelector(".tab") as HTMLElement | null)?.focus({ preventScroll: true });
+        // Focus comes back to the tab for keyboard users; the ring goes as soon as you reach for the mouse.
+        this.tabEl.focus({ preventScroll: true });
+        document.addEventListener("pointermove", () => { if (this.root.activeElement === this.tabEl) this.tabEl.blur(); }, { once: true, capture: true });
         e.stopPropagation();
       }
       return;
