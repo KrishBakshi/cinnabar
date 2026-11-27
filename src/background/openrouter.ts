@@ -14,11 +14,16 @@ export class CallError extends Error {
 /** "none" sends `enabled: false`, the only form every tested model respects. */
 const reasoningFor = (r: Reasoning) => (r === "none" ? { enabled: false } : { effort: r, exclude: true });
 
-/** The model is chosen per request, from the Effort level: main model first, then backups. The key never picks it. */
-export function buildBody(effort: Effort, wantGist: boolean, title: string, lines: Line[], k: number): Record<string, unknown> {
+/**
+ * The model is chosen per request: `models` is tried in order (primary, then backup). By default it's the Effort
+ * level's list; `modelList` in src/shared/models.ts swaps in the models you wrote. The key never picks it.
+ * Effort always sets the reasoning.
+ */
+export function buildBody(effort: Effort, wantGist: boolean, title: string, lines: Line[], k: number,
+  models: string[] = EFFORT_PLANS[effort].models): Record<string, unknown> {
   const plan = EFFORT_PLANS[effort];
   return {
-    models: plan.models,
+    models,
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: userMessage(title, lines, k, wantGist) },

@@ -6,7 +6,9 @@ import { loadSettings } from "../shared/settings";
 import type { Effort, Result, Settings, ToPage, ToWorker } from "../shared/types";
 import { canonicalUrl, hostMatches, sha256 } from "../shared/util";
 import { extractJson, validate } from "../shared/validate";
+import { catalog } from "./models";
 import { buildBody, CallError, callModel } from "./openrouter";
+import { modelList } from "../shared/models";
 import { addSpend, cacheGet, cacheKey, cachePut, spent } from "./store";
 
 // ⌘⇧S / Ctrl+Shift+S and the toolbar button: start on this page, or open/fold the note if it already ran.
@@ -102,7 +104,9 @@ const inflight = new Map<string, Promise<Result>>();
 async function request(msg: Extract<ToWorker, { type: "highlight" }>, s: Settings, effort: Effort, url: string, key: string,
   contentHash: string, k: number): Promise<Result> {
   const t0 = Date.now();
-  const reply = await callModel(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k));
+  const models = modelList(effort, { primary: s.primaryModel, backup: s.backupModel },
+    s.primaryModel || s.backupModel ? await catalog() : null);
+  const reply = await callModel(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models));
   let parsed;
   try { parsed = validate(extractJson(reply.content), msg.lines, k); } catch {
     throw new CallError("bad_reply", "The model's reply was not in the expected format");
