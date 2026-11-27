@@ -2,6 +2,8 @@
  * Everything Cinnabar shows on a page: the highlights, the tab on the page edge, and the margin note it grows into.
  * The tab is liquid glass in every state. Only its ¶ and mark turn cinnabar while it works, just finished or needs you;
  * left alone it dissolves to 45% until you point at it. Square corners, like everything else Cinnabar draws.
+ * It sits near the top of the right edge. Opening, it stretches out into the note's red header bar, then the note drops
+ * down from that bar; closing runs the same way back.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -30,6 +32,11 @@ export interface Handlers {
 }
 
 const ROLE_NAME: Record<Role, string> = { thesis: "Thesis", evidence: "Evidence", reference: "Reference", definition: "Definition", takeaway: "Takeaway" };
+/**
+ * Distance of the tab from the top of the window: below most site headers, beside the headline. 104 px = the first
+ * guess (72) plus one cursor's height (32), so it clears toolbars pinned to the top-right, like a zoom control.
+ */
+const TOP = 104;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const GLYPH = '<path d="M62 20 H42 A17 17 0 0 0 42 54 H50 V80 H62 Z"/><path d="M62 20 H80 V30 H62 Z"/><path d="M68 30 H80 V80 H68 Z"/>';
 const pil = (size: number) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(-2 0)" fill="currentColor">${GLYPH}</g></svg>`;
@@ -49,8 +56,8 @@ function css(t: Tokens): string {
   return `
 :host{all:initial}
 *{box-sizing:border-box;margin:0}
-.wrap{position:fixed;right:0;top:50%;width:0;height:0;z-index:2147483646;font-family:${SANS};color:${t.ink}}
-.tab{position:absolute;right:0;top:-38px;width:40px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+.wrap{position:fixed;right:0;top:${TOP}px;width:0;height:0;z-index:2147483646;font-family:${SANS};color:${t.ink}}
+.tab{position:absolute;right:0;top:0;width:40px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;border-radius:0;outline:none;-webkit-tap-highlight-color:transparent;
   transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .6s ease}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tab{background:${t.dark ? "rgba(28,27,25,.9)" : "rgba(255,255,255,.9)"}}}
@@ -62,16 +69,25 @@ function css(t: Tokens): string {
 .tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
 button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
-.note{position:absolute;right:0;top:0;transform:translateY(-50%);width:320px;background:${t.surface};border:1px solid ${t.hair};border-right:0;
-  clip-path:inset(calc(50% - 38px) 0 calc(50% - 38px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden;
-  transition:clip-path .3s cubic-bezier(.2,0,0,1),opacity .14s ease .16s,visibility 0s linear .3s}
-/* Folded, the note is gone, not just clipped behind the tab: the glass tab would show its counts through. */
-.note.open{clip-path:inset(-200px -40px -200px -400px);pointer-events:auto;opacity:1;visibility:visible;
-  transition:clip-path .3s cubic-bezier(.2,0,0,1),opacity .12s ease,visibility 0s}
-.head{display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 14px;background:${t.acc};color:${t.on}}
+.note{position:absolute;right:0;top:0;width:320px;max-height:calc(100vh - ${TOP + 24}px);display:flex;flex-direction:column;
+  background:${t.surface};border:1px solid ${t.hair};border-right:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
+  clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden}
+/* Opening: the tab stretches out into the red header bar, then the note drops down from it. Closing runs back. */
+.note.open{clip-path:inset(0 -40px -48px -40px);opacity:1;visibility:visible;pointer-events:auto;animation:unfold .52s cubic-bezier(.2,0,0,1)}
+.note.closing{opacity:1;visibility:visible;animation:fold .36s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes unfold{0%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px))}
+  38%{clip-path:inset(0 0 calc(100% - 48px) 0)}100%{clip-path:inset(0 -40px -48px -40px)}}
+@keyframes fold{0%{clip-path:inset(0 -40px -48px -40px)}50%{clip-path:inset(0 0 calc(100% - 48px) 0)}
+  90%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));opacity:1}100%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));opacity:0}}
+.note.open .head>*{animation:fadein .16s ease .16s both}
+.note.open .body{animation:drop .3s cubic-bezier(.2,0,0,1) .2s both}
+.note.closing .body,.note.closing .head>*{opacity:0;transition:opacity .1s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.head{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 14px;background:${t.acc};color:${t.on}}
 .label{font:600 11px/1.3 ${SANS};letter-spacing:.09em;text-transform:uppercase}
 .x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;background:transparent;color:${t.on};cursor:pointer}
-.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px}
+.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow-y:auto}
 .gist{font:italic 400 16px/1.55 ${SERIF}}
 .hr{height:1px;background:${t.hair}}
 .legend{display:flex;flex-direction:column}
@@ -107,7 +123,7 @@ kbd{display:inline-block;padding:2px 6px;border:1px solid ${t.hair};border-botto
 .reading{font:400 17px/1.35 ${SERIF}}
 .red{font:500 17px/1.35 ${SERIF};color:${t.acc}}
 .row2{display:flex;gap:8px}.row2 .btn{width:auto;flex:1}
-@media (prefers-reduced-motion:reduce){.tab,.note,.chev{transition:none}}`;
+@media (prefers-reduced-motion:reduce){.tab,.note,.chev{transition:none}.note.open,.note.closing,.note.open .body,.note.open .head>*{animation:none}}`;
 }
 
 type Phase = { kind: "reading"; again: boolean } | { kind: "result" } | { kind: "attention"; what: Attention; detail?: string }
@@ -137,6 +153,7 @@ export class Note {
   private highlightStyle = document.createElement("style");
   private paintTimers: number[] = [];
   private onKey = (e: KeyboardEvent) => this.key(e);
+  private wasOpen = false;
   private noteEl!: HTMLElement;
   private bodyEl!: HTMLElement;
   private tabEl!: HTMLButtonElement;
@@ -167,6 +184,7 @@ export class Note {
     this.tabEl = this.root.querySelector(".tab")!;
     this.markEl = this.root.querySelector(".mark")!;
     this.root.addEventListener("click", (e) => this.click(e));
+    this.noteEl.addEventListener("animationend", (e) => { if (e.animationName === "fold") { this.noteEl.classList.remove("closing"); this.render(); } });
     document.addEventListener("keydown", this.onKey, true);
     this.render();
   }
@@ -358,12 +376,17 @@ export class Note {
     const busy = this.phase.kind === "reading";
     const active = busy || this.phase.kind === "attention" || this.justDone;
     const m = this.tabMark();
+    // Closing plays the fold; the note stays visible until it ends (animationend removes .closing).
+    if (this.wasOpen && !this.open && !reduceMotion()) this.noteEl.classList.add("closing");
+    if (this.open) this.noteEl.classList.remove("closing");
+    this.wasOpen = this.open;
+    const folding = this.noteEl.classList.contains("closing");
     this.noteEl.classList.toggle("open", this.open);
     this.noteEl.setAttribute("aria-hidden", String(!this.open));
     this.noteEl.inert = !this.open;
     this.bodyEl.innerHTML = this.body();
     this.tabEl.classList.toggle("active", active);
-    this.tabEl.classList.toggle("hidden", this.open);
+    this.tabEl.classList.toggle("hidden", this.open || folding);
     this.tabEl.setAttribute("aria-label", m.label);
     this.tabEl.setAttribute("aria-expanded", String(this.open));
     this.markEl.textContent = m.text;
