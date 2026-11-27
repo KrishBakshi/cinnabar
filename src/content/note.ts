@@ -52,6 +52,16 @@ const I = {
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/**
+ * Moves focus without a focus ring. Used when Cinnabar moves focus itself (Esc back to the tab, ⌘⇧S into the note), so
+ * keyboard users keep their place without a border appearing. Tabbing to something yourself still shows the ring.
+ */
+const quietFocus = (el: HTMLElement | null) => {
+  if (!el) return;
+  el.dataset.quiet = "";
+  el.addEventListener("blur", () => delete el.dataset.quiet, { once: true });
+  el.focus({ preventScroll: true });
+};
 const isTyping = (e: KeyboardEvent) => {
   const el = (e.composedPath()[0] ?? e.target) as HTMLElement | null;
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -73,6 +83,7 @@ function css(t: Tokens): string {
 .tab.hidden{opacity:0;pointer-events:none}
 .tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
 button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
+button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[data-quiet]:focus-visible{${t.glass};border-right:0}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
 .note{position:absolute;right:0;top:0;width:320px;max-height:calc(100vh - ${TOP + 24}px);display:flex;flex-direction:column;
   background:${t.surface};border:1px solid ${t.hair};border-right:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
@@ -278,7 +289,7 @@ export class Note {
     this.open = !this.open;
     if (!this.open) { this.menuOpen = false; } else { this.qsOpen = false; }
     this.render();
-    if (this.open) (this.root.querySelector(".note button, .note a") as HTMLElement | null)?.focus({ preventScroll: true });
+    if (this.open) quietFocus(this.root.querySelector<HTMLElement>(".note button, .note a"));
   }
 
   // ---- highlights ----------------------------------------------------------------------------------------------
@@ -330,9 +341,7 @@ export class Note {
       if (this.menuOpen) { this.menuOpen = false; this.render(); e.stopPropagation(); return; }
       if (this.open) {
         this.open = false; this.render();
-        // Focus comes back to the tab for keyboard users; the ring goes as soon as you reach for the mouse.
-        this.tabEl.focus({ preventScroll: true });
-        document.addEventListener("pointermove", () => { if (this.root.activeElement === this.tabEl) this.tabEl.blur(); }, { once: true, capture: true });
+        quietFocus(this.tabEl); // keyboard users keep their place; no ring appears
         e.stopPropagation();
       }
       return;
