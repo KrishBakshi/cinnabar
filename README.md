@@ -54,11 +54,18 @@ System / Light / Dark theme menu next to the name.
 - **Permission**: reading pages by itself needs "Read and change all your data on all websites", asked at install.
   PDFs on your own computer also need "Allow access to file URLs" for Cinnabar at `chrome://extensions`.
 
-## Models: Effort, not model IDs
+## Connection: OpenRouter · Models · Effort
 
-Users pick **Fast**, **Balanced** or **Thorough**. `EFFORT_PLANS` in `src/shared/config.ts` maps each to an ordered
-model list (main model, then backups) and a reasoning setting, sent with every request as `models`. The key only
-says who pays. See `docs/openrouter-byok.md`.
+- **OpenRouter**: Connect with OpenRouter, or paste a key (Save sits beside the field), then the key's status.
+- **Models**: two fields, **Primary model** and **Backup model**. Empty, each shows a grey example and Cinnabar uses
+  it; the examples are the Effort level's own picks (`EFFORT_PLANS` in `src/shared/config.ts`), so they change with
+  Effort. A written name is checked as you type against OpenRouter's public model list (no key, no charge):
+  "✓ Found on OpenRouter", or "! Not found on OpenRouter. Check the spelling." and Cinnabar uses the example for that
+  slot until it's fixed. The list is kept for a day; if OpenRouter can't be reached, names are tried as written.
+- **Effort**: Fast, Balanced, Thorough. It sets the reasoning, and the examples.
+
+Each request sends `models`: the Effort level's list when both fields are empty, otherwise exactly the primary and
+backup shown (`src/shared/models.ts`). The key only says who pays. See `docs/openrouter-byok.md`.
 
 ## Layout
 

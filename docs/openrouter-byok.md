@@ -77,8 +77,13 @@ The model is chosen **per request**, in the request body, not by the key:
 OpenRouter tries them in order when one fails or is busy. `buildBody` in `src/background/openrouter.ts`
 sends the list for the chosen Effort level from `EFFORT_PLANS` in `src/shared/config.ts`.
 
-**Decision: users never type model IDs.** They pick an **Effort** level (Fast, Balanced, Thorough), and
-Cinnabar maps each level to a model and its backups. Same three levels in both modes.
+**Decision: Effort picks the models, and you can write your own.** Every user picks an **Effort** level (Fast,
+Balanced, Thorough), and Cinnabar maps each level to a model and its backups. Settings › Connection › Models shows
+two fields, Primary and Backup, with that level's first two models as grey examples. Leave them empty to use the
+examples; write any OpenRouter model name to use it instead. Names are checked against OpenRouter's public
+`/api/v1/models` list (no key sent); a name that isn't there falls back to the example for that slot. With a
+written model, `models` is exactly `[primary, backup]`; Effort still sets the reasoning. Built in
+`src/shared/models.ts` and `src/background/models.ts`.
 
 | Effort | Shown as | Main model (from the bench) | Backups |
 |---|---|---|---|
@@ -102,7 +107,5 @@ variants per mode, and re-run the bench before locking the table.
 - **The user's account must be able to use the models.** Free models need no credit but are rate-limited
   (the free tier allowed 50 requests a day during the bench); paid models need credit. If the main model is
   refused, the backups in the list cover it; if all are refused, show the "Couldn't finish" note.
-- **Cost line.** BYOK shows the estimated cost per article on the Effort cards and the model that ran in the
-  note's result line (`12 highlights · 5.8 s · particle-1`), taken from the response's `model` field.
-- **Optional, later:** an Advanced "Use my own model" field for power users on BYOK only. Not in the
-  locked design; only add it if people ask.
+- **Model line.** The note's result line names the model that ran (`12 highlights · 5.8 s · particle-1`), taken
+  from the response's `model` field. The Effort cards show speed and use only, no cost.
