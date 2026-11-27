@@ -56,8 +56,11 @@ function css(t: Tokens): string {
 .tab:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
 .note{position:absolute;right:0;top:0;transform:translateY(-50%);width:320px;background:${t.surface};border:1px solid ${t.hair};border-right:0;
-  clip-path:inset(calc(50% - 38px) 0 calc(50% - 38px) calc(100% - 40px));pointer-events:none;transition:clip-path .3s cubic-bezier(.2,0,0,1)}
-.note.open{clip-path:inset(-200px -40px -200px -400px);pointer-events:auto}
+  clip-path:inset(calc(50% - 38px) 0 calc(50% - 38px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden;
+  transition:clip-path .3s cubic-bezier(.2,0,0,1),opacity .14s ease .16s,visibility 0s linear .3s}
+/* Folded, the note is gone, not just clipped behind the tab: the glass tab would show its counts through. */
+.note.open{clip-path:inset(-200px -40px -200px -400px);pointer-events:auto;opacity:1;visibility:visible;
+  transition:clip-path .3s cubic-bezier(.2,0,0,1),opacity .12s ease,visibility 0s}
 .head{display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 14px;background:${t.acc};color:${t.on}}
 .label{font:600 11px/1.3 ${SANS};letter-spacing:.09em;text-transform:uppercase}
 .x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;background:transparent;color:${t.on};cursor:pointer}
