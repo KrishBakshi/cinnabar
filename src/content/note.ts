@@ -1,7 +1,7 @@
 /**
  * Everything Cinnabar shows on a page: the highlights, the tab on the page edge, and the margin note it grows into.
- * The tab is liquid glass in every state. Only its ¶ and mark turn cinnabar while it works, just finished or needs you.
- * Square corners, like everything else Cinnabar draws.
+ * The tab is liquid glass in every state. Only its ¶ and mark turn cinnabar while it works, just finished or needs you;
+ * left alone it dissolves to 45% until you point at it. Square corners, like everything else Cinnabar draws.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -52,10 +52,12 @@ function css(t: Tokens): string {
 .wrap{position:fixed;right:0;top:50%;width:0;height:0;z-index:2147483646;font-family:${SANS};color:${t.ink}}
 .tab{position:absolute;right:0;top:-38px;width:40px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;border-radius:0;outline:none;-webkit-tap-highlight-color:transparent;
-  transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
+  transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .6s ease}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tab{background:${t.dark ? "rgba(28,27,25,.9)" : "rgba(255,255,255,.9)"}}}
 .tab:hover{${t.glassHover};border-right:0}
 .tab.active{color:${t.acc}}
+.tab.dim{opacity:.45}
+.tab:hover,.tab:focus-visible{opacity:1;transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
 .tab.hidden{opacity:0;pointer-events:none}
 .tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
 button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
@@ -128,6 +130,7 @@ export class Note {
   private spinTimer = 0;
   private doneTimer = 0;
   private bubbleTimer = 0;
+  private dimTimer = 0;
   private justDone = false;
   private cursor = -1;
   private roleCursor = new Map<Role, number>();
@@ -172,7 +175,7 @@ export class Note {
     for (const r of ROLES) CSS.highlights.delete(`cin-${r}`);
     CSS.highlights.delete("cin-flash");
     this.paintTimers.forEach(clearTimeout);
-    clearInterval(this.spinTimer); clearTimeout(this.doneTimer); clearTimeout(this.bubbleTimer);
+    clearInterval(this.spinTimer); clearTimeout(this.doneTimer); clearTimeout(this.bubbleTimer); clearTimeout(this.dimTimer);
     document.removeEventListener("keydown", this.onKey, true);
     this.highlightStyle.remove();
     this.host.remove();
@@ -366,6 +369,12 @@ export class Note {
     this.markEl.textContent = m.text;
     this.markEl.classList.toggle("big", m.big);
     if (busy) this.markEl.setAttribute("data-spin", ""); else this.markEl.removeAttribute("data-spin");
+    // Settled with nothing to say: dissolve into the page after a few seconds. Hover or focus brings it back.
+    clearTimeout(this.dimTimer);
+    this.tabEl.classList.remove("dim");
+    if (!active && !this.open && (this.phase.kind === "result" || this.phase.kind === "pdf")) {
+      this.dimTimer = window.setTimeout(() => this.tabEl.classList.add("dim"), 4000);
+    }
   }
 
   private body(): string {
