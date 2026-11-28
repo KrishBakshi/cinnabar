@@ -86,7 +86,7 @@ button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outlin
 button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[data-quiet]:focus-visible{${t.glass};border-right:0}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
 .note{position:absolute;right:0;top:0;width:320px;max-height:calc(100vh - ${TOP + 24}px);display:flex;flex-direction:column;
-  background:${t.surface};border:1px solid ${t.hair};border-right:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
+  background:${t.surface};border:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
   clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden}
 /* Opening: the tab stretches out into the red header bar, then the note drops down from it. Closing runs back. */
 .note.open{clip-path:inset(0 -40px -48px -40px);opacity:1;visibility:visible;pointer-events:auto;animation:unfold .52s cubic-bezier(.2,0,0,1)}
@@ -109,7 +109,8 @@ button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[d
 .head{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 8px 0 14px;background:${t.acc};color:${t.on}}
 .label{font:600 11px/1.3 ${SANS};letter-spacing:.09em;text-transform:uppercase}
 .x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;background:transparent;color:${t.on};cursor:pointer}
-.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow-y:auto}
+/* The hairline frames the body only: around the cinnabar header it would show as a light edge on dark pages. */
+.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow-y:auto;border:1px solid ${t.hair};border-top:0;border-right:0}
 .gist{font:italic 400 16px/1.55 ${SERIF}}
 .hr{height:1px;background:${t.hair}}
 .legend{display:flex;flex-direction:column}
