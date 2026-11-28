@@ -1,0 +1,45 @@
+# Cinnabar — agent notes
+
+Chrome MV3 extension. Full development reference: **[CLAUDE.md](./CLAUDE.md)**. Read that before changing behaviour, storage, prompts, or UI.
+
+## Commands
+
+```bash
+bun install
+bun run build       # dist/
+bun test
+bun run typecheck
+```
+
+Before calling a change done: `bun run typecheck`, `bun test`, `bun run build`. For anything visible, check in a real browser (reload the extension, then the page).
+
+## Layout (short)
+
+| Path | What |
+|---|---|
+| `src/background/` | Service worker, OpenRouter, Library cache, spend |
+| `src/content/` | Extract, Note UI, TextRank first pass, Automatic |
+| `src/shared/` | Types, prompt, schema, validate, TextRank, config |
+| `src/options/` | Settings |
+| `src/reader/`, `src/offscreen/` | PDF reader and pdf.js text extract |
+| `docs/` | BYOK guide, highlight pipeline diagram |
+| `tests/` | Pure logic tests (bun:test) |
+
+## Highlight prediction
+
+1. `findBody` → `extract` → numbered `PageLine`s (text + DOM `Range`).
+2. **TextRank** (local, no network) paints grey `cin-pending` while waiting — preview only, not fed to the model, cleared on result or error.
+3. Port `cinnabar` → worker `highlight()`: gates, `k = clamp(round(n × density), 5, 15)`, Library cache, else OpenRouter.
+4. Model returns JSON picks with roles; `validate()` drops bad indexes / headings / dupes.
+5. `note.showResult()` → CSS Custom Highlight API (`cin-<role>`), 60 ms stagger.
+
+Diagram: [docs/highlight-pipeline.md](./docs/highlight-pipeline.md).
+
+## Rules of the road
+
+- TypeScript strict. Tunable numbers in `CONFIG`. Pure logic in `src/shared/` with a test.
+- Bump `PROMPT_VERSION` when changing the prompt or reply format.
+- Square corners (`border-radius: 0`). No red fills on the tab. Prefer `prefers-reduced-motion`.
+- Copy: plain, second person, no exclamation marks.
+- API key only in `settings.apiKey`; never log it; only send it to OpenRouter.
+- Commits: lowercase `add:` / `update:` / `fix:`; one change per commit; commit only when asked.
