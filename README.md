@@ -6,8 +6,14 @@
 # Cinnabar
 
 A Chrome extension that marks the lines that matter in an article: the **thesis**, the **evidence**, the
-**references**, the **definitions** and the **takeaways**. A model of your choice reads the page through
-[OpenRouter](https://openrouter.ai) with your own key, and Cinnabar highlights its picks in place.
+**references**, the **definitions** and the **takeaways**. A model reads the page, and Cinnabar highlights its
+picks in place.
+
+Choose how it connects:
+
+- **Bring your own key (OpenRouter).** Connect your [OpenRouter](https://openrouter.ai) account or paste a key,
+  pick any model on it, and pay OpenRouter directly for what you use.
+- **Cinnabar Cloud (managed).** Nothing to set up: no key and no model to pick. Coming soon.
 
 - **One shortcut.** Press **⌘⇧S** (Mac) or **Ctrl+Shift+S** on any article. Press it again to open or fold the note.
 - **Or let it run by itself.** Automatic mode reads the articles you actually read and leaves inboxes, shops and
@@ -24,7 +30,7 @@ bun run build
 ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select `dist/`.
-2. Settings opens at **Connection**: press **Connect with OpenRouter**, or paste a key.
+2. Settings opens at **Connection**. To bring your own key, press **Connect with OpenRouter** or paste a key.
 3. Open an article and press **⌘⇧S** / **Ctrl+Shift+S**.
 
 | Key | Does |
