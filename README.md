@@ -9,18 +9,18 @@ A Chrome extension that marks the lines that matter in an article: the **thesis*
 **references**, the **definitions** and the **takeaways**. A model reads the page, and Cinnabar highlights its
 picks in place.
 
-Choose how it connects:
-
-- **Bring your own key (OpenRouter).** Connect your [OpenRouter](https://openrouter.ai) account or paste a key,
-  pick any model on it, and pay OpenRouter directly for what you use.
-- **Cinnabar Cloud (managed).** Nothing to set up: no key and no model to pick. Coming soon.
-
 - **One shortcut.** Press **⌘⇧S** (Mac) or **Ctrl+Shift+S** on any article. Press it again to open or fold the note.
 - **Or let it run by itself.** Automatic mode reads the articles you actually read and leaves inboxes, shops and
   search alone.
 - **PDFs too.** In Chrome's PDF viewer it gives the gist, and Cinnabar reader draws the highlights on the PDF.
 - **Yours to control.** Choose the model and the effort, set a daily spending limit, and keep a Library of
   everything it has read. Only the article's sentences leave your browser, sent to the model you chose.
+
+## Choose how it connects
+
+- **Bring your own key (OpenRouter).** Connect your [OpenRouter](https://openrouter.ai) account or paste a key,
+  pick any model on it, and pay OpenRouter directly for what you use.
+- **Cinnabar Cloud (managed).** Nothing to set up: no key and no model to pick. Coming soon.
 
 ## Install
 
