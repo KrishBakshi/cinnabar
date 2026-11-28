@@ -79,7 +79,7 @@ function css(t: Tokens): string {
 .tab:hover{${t.glassHover};border-right:0}
 .tab.active{color:${t.acc}}
 .tab.dim{opacity:.45}
-.tab:hover,.tab:focus-visible{opacity:1;transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
+.tab:hover,.tab:focus-visible:not([data-quiet]){opacity:1;transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
 .tab.hidden{opacity:0;pointer-events:none}
 .tab:focus-visible{box-shadow:0 0 0 3px ${t.dark ? "rgba(237,235,231,.22)" : "rgba(28,25,23,.16)"},inset 0 1px 0 rgba(255,255,255,.6)}
 button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outline-offset:2px}
