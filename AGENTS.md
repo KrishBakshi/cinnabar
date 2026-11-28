@@ -38,7 +38,7 @@ Diagram: [docs/highlight-pipeline.md](./docs/highlight-pipeline.md).
 ## Rules of the road
 
 - TypeScript strict. Tunable numbers in `CONFIG`. Pure logic in `src/shared/` with a test.
-- Bump `PROMPT_VERSION` when changing the prompt or reply format.
+- Bump `PROMPT_VERSION` when changing the prompt or reply format. Active version is **`1.2`**; next bumps are `1.3` / `2.0`, etc.
 - Square corners (`border-radius: 0`). No red fills on the tab. Prefer `prefers-reduced-motion`.
 - Copy: plain, second person, no exclamation marks.
 - API key only in `settings.apiKey`; never log it; only send it to OpenRouter.

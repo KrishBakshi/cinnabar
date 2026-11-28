@@ -97,7 +97,8 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
 ### Changing the prompt or reply format
 
 Edit `src/shared/prompt.ts` / `schema.ts`, then **bump `PROMPT_VERSION`** so cached results made with the old prompt
-are ignored. Update the tests in `tests/logic.test.ts`.
+are ignored. The active version is **`1.2`** (`src/shared/prompt.ts`); bump from there (`1.3`, … or `2.0` for a
+major cut). Update the tests in `tests/logic.test.ts`.
 
 ## Storage (`chrome.storage.local`)
 

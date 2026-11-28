@@ -28,4 +28,6 @@ flowchart TD
   O --> P[paint top to bottom, 60ms]
 ```
 
+Active model prompt: `PROMPT_VERSION` **1.2** in `src/shared/prompt.ts` (evidence allows concrete examples; thesis is claim, takeaway is advice/action).
+
 See also “How a read works” in [CLAUDE.md](../CLAUDE.md).
