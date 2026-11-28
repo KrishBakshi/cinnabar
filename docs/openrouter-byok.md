@@ -2,11 +2,11 @@
 
 Written 25 November 2026, while designing Cinnabar's settings; updated 26 November 2026 for this repo.
 Built: "paste a key", "Connect with OpenRouter" (`src/options/oauth.ts`, untested against the live
-service), and the Effort → model list (`src/shared/config.ts`). Not built: Cinnabar Cloud, the downloadable map.
+service), and the Effort → model list (`src/shared/config.ts`). Not built: the downloadable map.
 
 ## 1. Two ways to get a key
 
-The key only says who pays. It never decides which model runs (see section 3).
+The key only says who pays. It never decides which model runs (see section 2).
 
 | | How | Status |
 |---|---|---|
@@ -55,18 +55,12 @@ Checked against OpenRouter's docs on 25 Nov 2026: <https://openrouter.ai/docs/us
   and expiry.
 - **Storing the key.** OpenRouter advises against keeping keys in browser storage. Today the pasted key is
   in `chrome.storage.local` (not readable by web pages, but readable by anyone with access to the browser
-  profile). The alternative is keeping BYOK keys on our servers, which only makes sense once Cinnabar Cloud
-  exists. Decide this whether or not Connect is built.
+  profile). Decide whether that is acceptable before Connect ships.
 
 UI decision (Settings › Connection, BYOK): "Connect with OpenRouter" is the main action, "Or paste a key"
 the fallback, then a status line.
 
-## 2. Cinnabar Cloud is the same, with our key
-
-Cloud requests go through our servers with our own OpenRouter key. Everything in section 3 applies
-unchanged; only who pays differs.
-
-## 3. Choosing the model and its backups
+## 2. Choosing the model and its backups
 
 The model is chosen **per request**, in the request body, not by the key:
 
@@ -92,7 +86,7 @@ written model, `models` is exactly `[primary, backup]`; Effort still sets the re
 | Thorough | Takes a while · Research and long essays | `nvidia/nemotron-3.5-super-vl` (F1 0.63, ~27 s) | `nvidia/nemotron-3-ultra-550b-a55b` |
 
 The bench (`bench/findings.md`) measured the free (`:free`) variants on 3 articles; pick paid or free
-variants per mode, and re-run the bench before locking the table.
+variants per Effort level, and re-run the bench before locking the table.
 
 ### Where the map lives
 
