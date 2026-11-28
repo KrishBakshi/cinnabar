@@ -48,6 +48,8 @@ const tabFor: Partial<Record<Section, number>> = {};
 let themeOpen = false;
 let keyStatus: { kind: "idle" | "checking" | "ok" | "bad"; text: string } = { kind: "idle", text: "" };
 let query = "";
+/** The Library row whose × was pressed: it asks before anything is removed. */
+let confirmForget: string | null = null;
 /** Name checks for the model fields: what was checked and what OpenRouter's list said. */
 const checks: Record<Slot, { name: string; result: Check | "checking" }> = { primary: { name: "", result: "empty" }, backup: { name: "", result: "empty" } };
 const checkTimers: Partial<Record<Slot, number>> = {};
@@ -273,7 +275,11 @@ async function libraryView(): Promise<string> {
   const body = shown.map((r) => `<tr><td><a class="title" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(host(r.url))}">${esc(r.title)}<span class="muted" style="display:inline-flex">${svg(ICON.out, 14)}</span></a></td>
       <td><span class="pips"><b style="font-weight:500">${r.total}</b>${pips(r)}</span></td><td>${EFFORT_PLANS[r.effort].label}</td>
       <td class="mono">${(r.ms / 1000).toFixed(1)} s</td><td class="small">${when(r.created)}</td><td class="mono" style="text-align:right">${money(r.cost)}</td>
-      <td style="text-align:right"><button type="button" class="btn quiet" aria-label="Remove ${esc(r.title)}" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button></td></tr>`).join("");
+      <td style="text-align:right">${confirmForget === r.key
+        ? `<span class="ask" role="group" aria-label="Remove ${esc(r.title)} from the Library?"><span class="small">Remove?</span>
+          <button type="button" class="btn danger" data-forget-yes="${esc(r.key)}">Remove</button>
+          <button type="button" id="forget-no" class="btn" data-forget-no>Cancel</button></span>`
+        : `<button type="button" class="btn quiet" aria-label="Remove ${esc(r.title)}" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button>`}</td></tr>`).join("");
   return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
       <input id="q" type="search" placeholder="Search titles and addresses" aria-label="Search the library" value="${esc(query)}">
       <span style="flex:1"></span><span class="small mono">${rows.length} article${rows.length === 1 ? "" : "s"} · ${Math.round(bytes / 1024)} KB · kept ${CONFIG.cacheMaxAgeDays} days</span>
@@ -305,7 +311,13 @@ async function render() {
 
 app.addEventListener("click", async (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-clear]");
+  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-forget-yes],[data-forget-no],[data-clear]");
+  // A click anywhere but Remove (or another row's ×) cancels a pending removal.
+  if (confirmForget && el?.dataset.forgetYes === undefined && el?.dataset.forget === undefined) {
+    const key = confirmForget; confirmForget = null; await render();
+    if (el?.dataset.forgetNo !== undefined) return document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus();
+    if (!el) return;
+  }
   if (!el) { if (themeOpen && !t.closest(".theme")) { themeOpen = false; await render(); } return; }
   const d = el.dataset;
   if (d.tab !== undefined) { tabFor[section] = Number(d.tab); return render(); }
@@ -326,7 +338,8 @@ app.addEventListener("click", async (e) => {
   if (d.unblock) return update({ neverSend: s.neverSend.filter((h) => h !== d.unblock) });
   if (d.unsite) { const { [d.unsite]: _gone, ...rest } = s.autoSites; return update({ autoSites: rest }); }
   if (d.step) return update({ dailyLimitUsd: Math.max(0, Math.round((s.dailyLimitUsd + Number(d.step)) * 100) / 100) });
-  if (d.forget) { await cacheRemove(d.forget); return render(); }
+  if (d.forget) { confirmForget = d.forget; await render(); return document.getElementById("forget-no")?.focus(); }
+  if (d.forgetYes) { confirmForget = null; await cacheRemove(d.forgetYes); return render(); }
   switch (d.act) {
     case "theme": themeOpen = !themeOpen; return render();
     case "shortcuts": return void chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
@@ -400,8 +413,11 @@ function readHash() {
   section = SECTIONS.some((x) => x.id === h) ? h : "general";
 }
 
-window.addEventListener("hashchange", () => { readHash(); themeOpen = false; void render(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && themeOpen) { themeOpen = false; void render(); } });
+window.addEventListener("hashchange", () => { readHash(); themeOpen = false; confirmForget = null; void render(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && themeOpen) { themeOpen = false; void render(); }
+  if (e.key === "Escape" && confirmForget) { const key = confirmForget; confirmForget = null; void render().then(() => document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus()); }
+});
 app.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.target as HTMLElement).id === "key") (app.querySelector('[data-act="save-key"]') as HTMLElement | null)?.click();
 });
