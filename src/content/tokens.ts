@@ -17,6 +17,9 @@ export interface Tokens {
   glass: string;
   glassHover: string;
   glassInk: string;
+  /** Grey first-pass fill and the light band that sweeps across those lines while the model reads. */
+  quick: string;
+  sweep: string;
 }
 
 export const LIGHT: Tokens = {
@@ -27,6 +30,7 @@ export const LIGHT: Tokens = {
   glass: "background: linear-gradient(160deg, rgba(255,255,255,0.46), rgba(255,255,255,0.16)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); border: 1px solid rgba(255,255,255,0.6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(28,25,23,0.05), 0 0 0 0.5px rgba(28,25,23,0.12), 0 6px 20px rgba(28,25,23,0.08)",
   glassHover: "background: linear-gradient(160deg, rgba(255,255,255,0.72), rgba(255,255,255,0.40)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(28,25,23,0.05), 0 0 0 0.5px rgba(28,25,23,0.14), 0 8px 24px rgba(28,25,23,0.12)",
   glassInk: "rgba(28,25,23,0.72)",
+  quick: "rgba(150,146,140,0.26)", sweep: "rgba(255,255,255,0.7)",
 };
 
 export const DARK: Tokens = {
@@ -37,6 +41,7 @@ export const DARK: Tokens = {
   glass: "background: linear-gradient(160deg, rgba(48,46,43,0.50), rgba(28,27,25,0.26)); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); border: 1px solid rgba(255,255,255,0.16); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 6px 20px rgba(0,0,0,0.35)",
   glassHover: "background: linear-gradient(160deg, rgba(58,56,53,0.68), rgba(36,35,33,0.44)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 24px rgba(0,0,0,0.42)",
   glassInk: "rgba(237,235,231,0.85)",
+  quick: "rgba(200,196,190,0.18)", sweep: "rgba(255,255,255,0.16)",
 };
 
 /**

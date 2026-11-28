@@ -5,6 +5,8 @@
  * It sits near the top of the right edge. Opening, it stretches out into the note's red header bar, then the note drops
  * down from that bar; closing runs the same way back. A finished run opens the note by itself.
  * Hovering a highlight shows its role (and its source, for references) in a small label by the cursor.
+ * While the model reads, TextRank picks show at once in grey with a shimmer across each line. The model's labelled
+ * highlights replace them; a failure or attention state clears the grey pass.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
@@ -180,6 +182,12 @@ export class Note {
   private onScroll = () => this.tipEl.classList.remove("on");
   private hoverFrame = 0;
   private wasOpen = false;
+  /** First-pass grey marks; boxes over their lines carry the shimmer (CSS highlights cannot animate). */
+  private pendingIds: number[] = [];
+  private shimmerHost: HTMLElement | null = null;
+  private shimmerRoot: ShadowRoot | null = null;
+  private relayout: ResizeObserver | null = null;
+  private onResize = () => this.drawShimmer();
   private tipEl!: HTMLElement;
   private noteEl!: HTMLElement;
   private bodyEl!: HTMLElement;
@@ -197,7 +205,8 @@ export class Note {
     this.root = this.host.attachShadow({ mode: "open" });
     this.highlightStyle.dataset.cinnabar = "";
     this.highlightStyle.textContent = ROLES.map((r) => `::highlight(cin-${r}){background-color:${this.t.fill[r]}}`).join("\n")
-      + `\n::highlight(cin-flash){background-color:${this.t.acc}55}`;
+      + `\n::highlight(cin-flash){background-color:${this.t.acc}55}`
+      + `\n::highlight(cin-pending){background-color:${this.t.quick}}`;
     document.head.appendChild(this.highlightStyle);
     // Built once so the note's unfold (a clip-path transition) can animate; render() only updates what changes.
     this.root.innerHTML = `<style>${css(this.t)}</style><div class="wrap">
@@ -221,6 +230,7 @@ export class Note {
   }
 
   destroy() {
+    this.endPending();
     for (const r of ROLES) CSS.highlights.delete(`cin-${r}`);
     CSS.highlights.delete("cin-flash");
     this.paintTimers.forEach(clearTimeout);
@@ -243,6 +253,7 @@ export class Note {
 
   showResult(r: Result, mode: Mode) {
     this.stopSpin();
+    this.endPending();
     this.result = r;
     this.mode = mode;
     this.phase = { kind: "result" };
@@ -260,6 +271,7 @@ export class Note {
   /** quiet: automatic runs never pop the note open for a problem; the tab shows "!" instead. */
   attention(what: Attention, detail?: string, quiet = false) {
     this.stopSpin();
+    this.endPending();
     this.phase = { kind: "attention", what, detail };
     this.open = !quiet; // anything that needs you floats in by itself
     this.render();
@@ -268,6 +280,7 @@ export class Note {
   /** Automatic was fairly sure but not sure enough: a glass tab with "?" waits for a click. */
   offer() {
     this.stopSpin();
+    this.endPending();
     this.phase = { kind: "offer" };
     this.open = false;
     this.render();
@@ -294,6 +307,48 @@ export class Note {
   }
 
   // ---- highlights ----------------------------------------------------------------------------------------------
+
+  /** Show TextRank picks (sentence numbers) in grey with a shimmer until the model result or an attention state. */
+  pending(ids: number[]) {
+    this.endPending();
+    this.pendingIds = ids.filter((i) => this.byId.get(i)?.range);
+    if (!this.pendingIds.length) return;
+    CSS.highlights.set("cin-pending", new Highlight(...this.pendingIds.map((i) => this.byId.get(i)!.range!)));
+    if (reduceMotion()) return;
+    this.shimmerHost = document.createElement("div");
+    this.shimmerHost.dataset.cinnabar = "";
+    this.shimmerHost.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:2147483645;pointer-events:none";
+    document.documentElement.appendChild(this.shimmerHost);
+    this.shimmerRoot = this.shimmerHost.attachShadow({ mode: "open" });
+    this.drawShimmer();
+    addEventListener("resize", this.onResize);
+    this.relayout = new ResizeObserver(this.onResize); // late images and fonts move the lines
+    this.relayout.observe(document.body);
+  }
+
+  private drawShimmer() {
+    if (!this.shimmerRoot) return;
+    const boxes = this.pendingIds.flatMap((i) => [...this.byId.get(i)!.range!.getClientRects()])
+      .filter((r) => r.width > 2 && r.height > 2)
+      .map((r) => {
+        const top = r.top + scrollY;
+        // Offset each line by its page position so the sweep runs down the article.
+        return `<div class="sk" style="left:${r.left + scrollX}px;top:${top}px;width:${r.width}px;height:${r.height}px;animation-delay:-${((top % 1500) / 1000).toFixed(2)}s"></div>`;
+      });
+    this.shimmerRoot.innerHTML = `<style>:host{all:initial}
+.sk{position:absolute;border-radius:0;pointer-events:none;background:linear-gradient(90deg,transparent 0,${this.t.sweep} 50%,transparent 100%) no-repeat;
+  background-size:45% 100%;animation:sweep 1.5s ease-in-out infinite}
+@keyframes sweep{from{background-position:-120% 0}to{background-position:220% 0}}</style>${boxes.join("")}`;
+  }
+
+  /** Clear the grey first pass and its shimmer overlays. */
+  private endPending() {
+    removeEventListener("resize", this.onResize);
+    this.relayout?.disconnect(); this.relayout = null;
+    this.shimmerHost?.remove(); this.shimmerHost = null; this.shimmerRoot = null;
+    CSS.highlights.delete("cin-pending");
+    this.pendingIds = [];
+  }
 
   private visiblePicks() { return this.picks.filter((p) => this.roles[p.role]); }
 
