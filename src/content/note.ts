@@ -10,7 +10,7 @@ import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
 import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
 import type { PageLine } from "./extract";
 import { keyLabel, keyText, MARK_KEYS, REMOVE_KEYS } from "../shared/keys";
-import { DARK, LIGHT, MONO, pageIsDark, SANS, SERIF, type Tokens } from "./tokens";
+import { MONO, pageTokens, SANS, SERIF, type Tokens } from "./tokens";
 
 export type Attention = "failed" | "connect" | "limit" | "never" | "notArticle" | "tooLong" | "askSite";
 
@@ -190,7 +190,7 @@ export class Note {
 
   constructor(lines: PageLine[], private h: Handlers, private defaultEffort: Effort, private roles: Record<Role, boolean>) {
     for (const l of lines) if (!l.heading && l.i !== null) this.byId.set(l.i, l);
-    this.t = pageIsDark() ? DARK : LIGHT;
+    this.t = pageTokens();
     this.host.dataset.cinnabar = "";
     this.host.style.cssText = "position:fixed;top:0;right:0;width:0;height:0;z-index:2147483646";
     document.documentElement.appendChild(this.host);

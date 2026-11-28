@@ -39,10 +39,24 @@ export const DARK: Tokens = {
   glassInk: "rgba(237,235,231,0.85)",
 };
 
+/**
+ * Chrome's PDF viewer is always dark, whatever the system theme (Chromium hardcodes its palette in
+ * chrome/browser/resources/pdf: page area rgb(40,40,40), toolbar rgb(60,60,60), text rgb(241,241,241)). The card there
+ * uses those greys so it reads as part of the viewer; the cinnabar header and role colours stay ours.
+ */
+export const CHROME_PDF: Tokens = {
+  ...DARK,
+  surface: "#3C3C3C", sunken: "#282828", hair: "#545454", ink: "#F1F1F1", muted: "#ABABAB",
+};
+
+/** The colours for this page: Chrome's PDF viewer, or the page's own light or dark. */
+export function pageTokens(doc: Document = document): Tokens {
+  if (doc.contentType === "application/pdf") return CHROME_PDF;
+  return pageIsDark(doc) ? DARK : LIGHT;
+}
+
 /** Is the page dark? Reads the first non-transparent background up from the body. */
 export function pageIsDark(doc: Document = document): boolean {
-  // Chrome's PDF viewer is grey around white pages: the PDF card stays light, as designed.
-  if (doc.contentType === "application/pdf") return false;
   for (const el of [doc.body, doc.documentElement]) {
     if (!el) continue;
     const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
