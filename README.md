@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
-  <img alt="Cinnabar: marks the lines that matter in any article. A paragraph with its thesis, evidence, reference, definition and takeaway highlighted." src="docs/banner-dark.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.webp">
+  <img alt="Cinnabar: marks the lines that matter in any article. A paragraph with its thesis, evidence, reference, definition and takeaway highlighted." src="docs/banner-light.webp">
 </picture>
 
 # Cinnabar
