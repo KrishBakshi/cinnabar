@@ -1,8 +1,11 @@
 import { CONFIG } from "./config";
 import type { Line } from "./types";
 
-/** Bump whenever the instructions or the output format change: cached results from older versions are ignored. */
-export const PROMPT_VERSION = 1;
+/**
+ * Active prompt version. Bump whenever the instructions or the output format change so cached results from older
+ * versions are ignored. Current baseline is `1.1`; next changes should go to `1.2`, `1.3`, … or `2.0` for a major cut.
+ */
+export const PROMPT_VERSION = 1.1;
 
 /** How many sentences to highlight: a share of the article, within fixed bounds. */
 export function targetCount(sentences: number, density: 1 | 2 | 3 = 2): number {
@@ -14,7 +17,7 @@ export const SYSTEM_PROMPT = [
   "You mark up articles for a reader with a short attention span. You are given the article as numbered sentences.",
   "Choose the sentences that matter most (the user message says how many) and return only their numbers, each with a role:",
   '"thesis": a key claim that carries the argument; deleting it would lose the point.',
-  '"evidence": a result that backs a claim: a statistic, data point, study or experiment finding, or what happened in a case study. An illustrative "for example" or a hypothetical is not evidence.',
+  '"evidence": a result that backs a claim: a statistic, data point, study or experiment finding, what happened in a case study, or a concrete illustrative example that makes the claim tangible. Purely hypothetical speculation with no grounding is not evidence.',
   '"reference": a cited study, report, expert quote or link to another source. Also give "source" (who is cited) and "source_type": "primary" for original research or someone speaking about their own work, "secondary" for reporting or commentary on others.',
   '"definition": a term, model or framework the author introduces and relies on later.',
   '"takeaway": a recommendation or conclusion the reader should act on.',
