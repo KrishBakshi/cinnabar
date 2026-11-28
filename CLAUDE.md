@@ -1,0 +1,214 @@
+# Cinnabar: development reference
+
+Cinnabar is a Chrome (MV3) extension. It splits an article into numbered sentences, asks a model on OpenRouter
+which ones matter and why (thesis, evidence, reference, definition, takeaway), and paints those sentences in place
+with the CSS Custom Highlight API. The README is the public face; this file is for working on the code.
+
+## Commands
+
+```bash
+bun install
+bun run build       # dist/: bundles every entry with Bun.build, copies static/ and pdf.js assets
+bun test            # tests/*.test.ts (bun:test): pure logic, no browser
+bun run typecheck   # tsc --noEmit
+bun run icons       # redraws static/icons/*.png (checked in; only after changing the mark)
+bun run fonts       # downloads the woff2 files into static/fonts/ (checked in)
+```
+
+After a build, reload Cinnabar at `chrome://extensions` (the circular arrow), then reload the page you test on.
+A content script already on a page keeps the old code until the page reloads.
+
+Before calling a change done: `bun run typecheck`, `bun test`, `bun run build`, and, for anything visible, a look in
+a real browser (see "Testing in a browser").
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/background/index.ts` | Service worker: toolbar button and shortcuts, the port protocol, `highlight()`, PDFs via offscreen |
+| `src/background/openrouter.ts` | Request body (`buildBody`), `callModel` with one retry, `testKey` |
+| `src/background/store.ts` | The Library (result cache), spending tallies, storage size |
+| `src/background/models.ts` | OpenRouter's public model list, cached a day, for checking model names |
+| `src/content/index.ts` | Page script entry: extract, open the port, drive the `Note`; `startPdf` for Chrome's viewer |
+| `src/content/note.ts` | The tab, the margin note, highlight painting, hover labels, keyboard (Esc, J/K) |
+| `src/content/extract.ts` | Finds the article body and splits it into `PageLine`s (sentence text plus a DOM `Range`) |
+| `src/content/auto.ts` | Automatic mode, on every page via the manifest; injects nothing until you are reading |
+| `src/content/features.ts` | Page features for the classifier |
+| `src/content/tokens.ts` | Colour tokens: `LIGHT`, `DARK`, `CHROME_PDF`; `pageTokens()` picks one; font faces |
+| `src/offscreen/` | pdf.js in an offscreen document: text of a PDF for the worker |
+| `src/reader/` | Cinnabar reader (`reader.html?file=`): a PDF drawn with pdf.js plus highlights, read in 10-page parts |
+| `src/options/` | Settings page (`options.ts`, one file, string templates) and the OpenRouter OAuth PKCE sign-in |
+| `src/shared/` | Types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
+| `static/` | `manifest.json`, the HTML shells (settings styles live in `options.html`), icons, fonts |
+| `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts` |
+| `docs/` | `openrouter-byok.md` (keys, models, cost), the README banners |
+
+Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `auto.js` (IIFE, because
+`chrome.scripting.executeScript` and content scripts need classic scripts), `options.js`, `offscreen.js`,
+`reader.js` (ESM). Add a new entry to `targets` there.
+
+## How a read works
+
+1. **Start.** The toolbar button or ⌘⇧S runs `chrome.action.onClicked` in the worker, which injects `content.js`. If
+   `window.__cinnabar` already exists the script only toggles the note; otherwise `start()` runs. Automatic mode
+   reaches the same place: `auto.js` sends `auto_ready` and leaves `window.__cinnabarAuto` with its decision.
+2. **Extract.** `findBody()` takes the page's article marker if it holds most of the text, else the deepest element
+   holding 70% of the long-block text, skipping `nav, aside, footer, form, header, figure, ...` and noisy class names.
+   `extract()` returns sentences of at least `minSentenceChars`; headings are sent for context with `i: null` and are
+   never picked. `isArticle()` needs `minArticleSentences` and `minArticleChars`.
+3. **Ask.** The page opens a port named `cinnabar` and sends `{ type: "highlight", url, title, lines, effort?, force? }`.
+   It pings every `keepaliveMs` so the worker stays awake, and gives up after two timeouts plus margins.
+4. **Worker.** `highlight()` checks never-send sites, mode and key; computes `k = targetCount(sentences, density)`;
+   hashes `k`, `wantGist` and the text into `contentHash`. Without `force` a cache hit for the same URL, content,
+   `PROMPT_VERSION` and effort is returned free. Otherwise it checks the daily limit, merges identical in-flight
+   requests, calls OpenRouter, validates, records spending and writes the Library entry.
+5. **Paint.** `note.showResult()` keeps picks whose sentence has a `Range`, paints them top to bottom 60 ms apart
+   (`cin-<role>` highlights), and opens the note.
+
+"Read again more carefully" sends the next effort (`NEXT_EFFORT`) with `force: true`. A result replaces the cache
+entry for that URL: there is one entry per canonical URL, whatever the effort.
+
+### Messages (`src/shared/types.ts`)
+
+- Page to worker (`ToWorker`): `highlight`, `ping`, `open_options`, `auto_ready`, `pdf_probe`, `pdf_read`, `open_reader`.
+- Worker to page (`ToPage`): `status` (ignored by the page), `result`, `error` with an `ErrorCode`, `pdf_info`.
+- Error codes map to the note's attention states in `ATTENTION` (`content/index.ts`, `reader/index.ts`):
+  `no_key` → connect, `never_send` → never, `over_budget` → limit, `too_long` → tooLong, everything else → failed.
+
+### The model call
+
+- `buildBody` sends `models` (tried in order by OpenRouter), the system prompt, the user message, a strict JSON schema
+  (`RESPONSE_SCHEMA`), `reasoning` from the effort plan (`{ effort, exclude: true }`, or `{ enabled: false }` for none)
+  and `max_tokens: 6000`.
+- `models` comes from `modelList()` in `src/shared/models.ts`: the effort plan's whole list when both model fields
+  are empty, otherwise exactly primary and backup, each falling back to the effort's example if the name isn't on
+  OpenRouter. With a name written, the worker loads the catalog (`background/models.ts`); a catalog that can't be
+  fetched means names are used as written.
+- `callModel` tries at most twice: again after `retryDelayMs` for network errors, timeouts, 429 and 5xx; or at once
+  with reasoning off when reasoning used the whole budget (that usage is still added).
+- `validate()` drops picks with unknown numbers, headings, repeats or unknown roles. No picks left is a `bad_reply`.
+- The article is data: the system prompt says to ignore instructions inside it. Keep that line.
+
+### Changing the prompt or reply format
+
+Edit `src/shared/prompt.ts` / `schema.ts`, then **bump `PROMPT_VERSION`** so cached results made with the old prompt
+are ignored. Update the tests in `tests/logic.test.ts`.
+
+## Storage (`chrome.storage.local`)
+
+| Key | Holds |
+|---|---|
+| `settings` | One `Settings` object. Always go through `loadSettings` / `saveSettings`; `normalize()` fills defaults and drops bad values, so a new field needs a default in `DEFAULT_SETTINGS` and, if it has a fixed set of values, a check in `normalize()` |
+| `cache:<sha256 of canonical URL>` | A `CacheEntry`: picks, gist, model, effort, usage, timing, content hash, prompt version |
+| `cache:index` | `{ key: lastUsed }`, for eviction without reading every entry (`cacheMaxEntries` 5000, `cacheMaxAgeDays` 30) |
+| `spend:YYYY-MM-DD`, `spend:YYYY-MM` | `{ cost, calls }` per local day and month; the daily limit resets at local midnight |
+| `models:catalog` | `{ at, ids }`, OpenRouter's model names, refreshed after a day |
+
+`canonicalUrl()` lowercases the host, strips `www.`, the hash, trailing slashes and tracking parameters, and sorts the
+rest, so one article reached by different links shares one entry. PDF parts use `chunkUrl(url, n)`.
+
+The API key lives only in `settings.apiKey` in this browser. Never log it or send it anywhere but OpenRouter.
+
+## Automatic mode and PDFs
+
+- `auto.ts` runs on every http(s) and file page at `document_idle` and does nothing until the page has been visible
+  `autoDwellMs` (5 s) or scrolled past the first screen. Then `decide()` in `src/shared/classify.ts` gives a kind and
+  a confidence. At or above `autoReadAt` (0.85) on an allowed site it reads; on a new site it asks once (`askSite`);
+  between `autoOfferAt` (0.6) and 0.85 the tab shows "?"; below, nothing. `NEVER_HOSTS`, `NEVER_PATH`, never-send
+  sites and sites answered "no" are never automatic. Only `AUTO_KINDS` are read by themselves.
+- PDFs in Chrome's viewer (`document.contentType === "application/pdf"`): `pdf_probe` reads the first part locally in
+  the offscreen document and classifies it; `pdf_read` reads it with the model like an article (lines from
+  `chunkLines`). The card shows kind, pages, gist and one line offering Cinnabar reader. Highlights can't be drawn in
+  Chrome's viewer; the reader draws them on its own pdf.js text layer, one request per 10-page part, up to 60 pages.
+- The offscreen document and the reader must produce identical lines from the same pdf.js items (`pdftext.ts`), so
+  both share one cache entry. Change both or neither.
+
+## The page UI (`src/content/note.ts`)
+
+- Everything lives in one shadow root on a fixed host at the top right, so page CSS can't reach it. Highlight colours
+  are one `<style data-cinnabar>` in the page head (`::highlight(cin-<role>)`), the only thing added to the page.
+- **The tab** sits `TOP` = 104 px from the top, clear of toolbars like a zoom control. It is liquid glass, never
+  filled red: only the ¶ and its mark turn cinnabar while reading, just after a result, or when it needs you. Left
+  alone in the result or PDF phase, it fades to 0.45 opacity after 4 s and returns on hover.
+- **The note** unfolds from the tab in two stages (clip-path keyframes `unfold`, 0.52 s; `fold`, 0.36 s; reduced
+  motion skips them). `animationend` for `fold` removes `.closing`. A finished run opens it; × or Esc folds it.
+- **Focus.** Focus moved by code (Esc back to the tab, opening the note) uses `quietFocus()`, which sets
+  `data-quiet` so no focus ring shows. Rules that show rings or set opacity on `:focus-visible` must exclude
+  `[data-quiet]`, or the ring comes back and the dissolve stops working.
+- **Hover labels** hit-test the visible picks' `range.getClientRects()` once per animation frame and show the role
+  name and its meaning, or the cited source for references.
+- `render()` updates the parts that change; the shell is built once in the constructor so animations can run.
+  `destroy()` must remove every highlight, timer and listener it added.
+
+### Theme
+
+`pageTokens()` returns `CHROME_PDF` in Chrome's PDF viewer (always dark, whatever the system theme: toolbar
+`#3C3C3C`, page area `#282828`, text `#F1F1F1`), else `DARK` or `LIGHT` from the page's own background. The note's
+hairline frames only the body, never the red header, so no light edge shows around the red.
+
+## Settings page (`src/options/options.ts`)
+
+- Sections: General · Connection (OpenRouter, Models, Effort) · Data & privacy · Usage & billing · Library · About.
+  The hash (`#connection`) picks the section; `tabFor` remembers each section's tab.
+- One module-level state, one `render()` that rebuilds `#app` from template strings, and one delegated click handler
+  keyed by `data-*` attributes. Every user string passes through `esc()`.
+- Changes save as you go through `update()`, which shows "✓ Saved".
+- Destructive actions confirm first: Library rows ask "Remove?" inline (`confirmForget`; Cancel, Esc or any other
+  click backs out, focus starts on Cancel); "Clear all" uses `confirm()`.
+- Stored but not acted on yet: `showTab`, `warnAt80`, `shareCorrections`.
+
+## Design rules
+
+- **Square corners everywhere**: tab, note, buttons, cards, banners. `border-radius: 0`. Glass effects (blur,
+  gradient, inner light) are fine; rounding is not.
+- Palette in `tokens.ts` (page) and the CSS variables in `static/options.html` (settings). Cinnabar red is `#C23B22`
+  on light, `#E2553A` on dark. Role fills: thesis yellow, evidence green, reference orange, definition violet,
+  takeaway blue.
+- Type: Newsreader (headings, article-like text), Instrument Sans (UI), IBM Plex Mono (numbers, keys, model names).
+  Fonts load from the extension (`fonts/*.woff2`, web-accessible) so pages can't block them.
+- No red fills on the tab; red is for the mark, the note's header and primary or destructive buttons.
+- Respect `prefers-reduced-motion`.
+- Copy is plain and short, in the second person, without exclamation marks. Labels say what happens ("Remove",
+  "Read again more carefully").
+
+## Testing in a browser
+
+Unit tests cover logic only. For UI, load `dist/` into Playwright's Chromium and fake OpenRouter; never use a real key.
+
+```ts
+const ctx = await chromium.launchPersistentContext(profileDir, { channel: "chromium", headless: true,
+  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+await ctx.route("https://openrouter.ai/api/v1/chat/completions", (route) => route.fulfill({ status: 200,
+  contentType: "application/json", body: JSON.stringify({ model: "test", choices: [{ message: { content:
+  JSON.stringify({ gist: "…", picks: [{ i: 3, role: "evidence", source: "", source_type: "" }] }) },
+  finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }) }));
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await sw.evaluate(() => chrome.storage.local.set({ settings: { apiKey: "sk-or-test-key", when: "click" } }));
+// Start a read: chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }) from the worker.
+```
+
+- Copy `dist/` to a temporary folder first, so a rebuild during the run can't break it.
+- Serve test pages from a local `Bun.serve`; use `waitUntil: "domcontentloaded"`, since some pages never go idle.
+- `CSS.highlights` belongs to the content script's world. Read it through `chrome.scripting.executeScript` with a
+  `func`, not from `page.evaluate`.
+- The note is in a shadow root: `div[data-cinnabar] .tab`, `div[data-cinnabar] [data-act=again]`, and so on.
+- Settings: open `chrome-extension://<id>/options.html#library`; the id is the host of `sw.url()`.
+- Theme checks: `colorScheme` on the context, or `--force-dark-mode`. Chrome's PDF viewer is dark in both.
+
+## Conventions
+
+- TypeScript, strict. Short doc comments that say why, at the top of each file and above anything non-obvious.
+- Tunable numbers go in `CONFIG`; users never see thresholds.
+- Pure logic goes in `src/shared/` with a test; browser code stays thin.
+- Commits: lowercase `add:` / `update:` / `fix:` (or another `word:`), a short subject without a trailing period,
+  details in the body. One change per commit. Commit only when asked.
+
+## Not built yet
+
+- Cinnabar Cloud (managed mode): needs a server; Settings shows it as coming soon.
+- Scanned PDFs need OCR; Cinnabar says there's no text.
+- Single-page apps: Automatic looks once per page load.
+- Onboarding: install opens Settings at Connection.
+- A downloadable model map from `cinnabar.page/models.json`; the map is built in for now.
+- A live test of Connect with OpenRouter: OpenRouter doesn't document the callback address for extensions.
+- The Effort map's free models were measured on 3 articles; re-run the bench before release.
