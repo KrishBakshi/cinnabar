@@ -179,27 +179,18 @@ hairline frames only the body, never the red header, so no light edge shows arou
 
 ## Testing in a browser
 
-Unit tests cover logic only. For UI, load `dist/` into Playwright's Chromium and fake OpenRouter; never use a real key.
-
-```ts
-const ctx = await chromium.launchPersistentContext(profileDir, { channel: "chromium", headless: true,
-  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
-await ctx.route("https://openrouter.ai/api/v1/chat/completions", (route) => route.fulfill({ status: 200,
-  contentType: "application/json", body: JSON.stringify({ model: "test", choices: [{ message: { content:
-  JSON.stringify({ gist: "…", picks: [{ i: 3, role: "evidence", source: "", source_type: "" }] }) },
-  finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }) }));
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-await sw.evaluate(() => chrome.storage.local.set({ settings: { apiKey: "sk-or-test-key", when: "click" } }));
-// Start a read: chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }) from the worker.
-```
+Unit tests cover logic only. For UI, load a copy of `dist/` into Chromium with `--load-extension` (and
+`--disable-extensions-except`), stub `https://openrouter.ai/api/v1/chat/completions`, and never use a real key.
+Seed `chrome.storage.local` settings from the service worker, then start a read with
+`chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] })`.
 
 - Copy `dist/` to a temporary folder first, so a rebuild during the run can't break it.
-- Serve test pages from a local `Bun.serve`; use `waitUntil: "domcontentloaded"`, since some pages never go idle.
+- Serve test pages from a local `Bun.serve`; wait for `DOMContentLoaded`, since some pages never go idle.
 - `CSS.highlights` belongs to the content script's world. Read it through `chrome.scripting.executeScript` with a
-  `func`, not from `page.evaluate`.
+  `func`, not from the page's own JS world.
 - The note is in a shadow root: `div[data-cinnabar] .tab`, `div[data-cinnabar] [data-act=again]`, and so on.
-- Settings: open `chrome-extension://<id>/options.html#library`; the id is the host of `sw.url()`.
-- Theme checks: `colorScheme` on the context, or `--force-dark-mode`. Chrome's PDF viewer is dark in both.
+- Settings: open `chrome-extension://<id>/options.html#library`; the id is the host of the service worker URL.
+- Theme checks: force dark mode in Chromium when needed. Chrome's PDF viewer is dark in both.
 
 ## Conventions
 
