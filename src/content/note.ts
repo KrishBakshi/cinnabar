@@ -36,8 +36,9 @@ export interface Handlers {
 
 const ROLE_NAME: Record<Role, string> = { thesis: "Thesis", evidence: "Evidence", reference: "Reference", definition: "Definition", takeaway: "Takeaway" };
 const ROLE_ABOUT: Record<Role, string> = {
-  thesis: "A key claim that carries the argument", evidence: "A result that backs a claim", reference: "A cited study, report or source",
-  definition: "A term the author relies on", takeaway: "Something to act on",
+  thesis: "A key claim about what is true in the argument", evidence: "A result or concrete example that backs a claim",
+  reference: "A cited study, report or source", definition: "A term the author relies on",
+  takeaway: "What to do or remember to apply",
 };
 /**
  * Distance of the tab from the top of the window: below most site headers, beside the headline. 104 px = the first
