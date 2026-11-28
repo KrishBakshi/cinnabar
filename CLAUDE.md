@@ -38,7 +38,7 @@ a real browser (see "Testing in a browser").
 | `src/offscreen/` | pdf.js in an offscreen document: text of a PDF for the worker |
 | `src/reader/` | Cinnabar reader (`reader.html?file=`): a PDF drawn with pdf.js plus highlights, read in 10-page parts |
 | `src/options/` | Settings page (`options.ts`, one file, string templates) and the OpenRouter OAuth PKCE sign-in |
-| `src/shared/` | Types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
+| `src/shared/` | TextRank first pass, types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
 | `static/` | `manifest.json`, the HTML shells (settings styles live in `options.html`), icons, fonts |
 | `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts` |
 | `docs/` | `openrouter-byok.md` (keys, models, cost), the README banners |
@@ -56,13 +56,18 @@ Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `aut
    holding 70% of the long-block text, skipping `nav, aside, footer, form, header, figure, ...` and noisy class names.
    `extract()` returns sentences of at least `minSentenceChars`; headings are sent for context with `i: null` and are
    never picked. `isArticle()` needs `minArticleSentences` and `minArticleChars`.
-3. **Ask.** The page opens a port named `cinnabar` and sends `{ type: "highlight", url, title, lines, effort?, force? }`.
+3. **First pass.** TextRank (`src/shared/textrank.ts`, TF-IDF overlap, on the page, no network) picks as many
+   sentences as the model will (`targetCount`). `note.pending()` paints them grey (`cin-pending`) at once and lays
+   boxes over their lines that carry a shimmer (CSS highlights cannot animate). Skipped on "Read again" so the
+   coloured highlights stay; no shimmer when reduced motion is on. The model's answer or any attention state clears
+   the grey pass — there is no TextRank fallback.
+4. **Ask.** The page opens a port named `cinnabar` and sends `{ type: "highlight", url, title, lines, effort?, force? }`.
    It pings every `keepaliveMs` so the worker stays awake, and gives up after two timeouts plus margins.
-4. **Worker.** `highlight()` checks never-send sites, mode and key; computes `k = targetCount(sentences, density)`;
+5. **Worker.** `highlight()` checks never-send sites, mode and key; computes `k = targetCount(sentences, density)`;
    hashes `k`, `wantGist` and the text into `contentHash`. Without `force` a cache hit for the same URL, content,
    `PROMPT_VERSION` and effort is returned free. Otherwise it checks the daily limit, merges identical in-flight
    requests, calls OpenRouter, validates, records spending and writes the Library entry.
-5. **Paint.** `note.showResult()` keeps picks whose sentence has a `Range`, paints them top to bottom 60 ms apart
+6. **Paint.** `note.showResult()` keeps picks whose sentence has a `Range`, paints them top to bottom 60 ms apart
    (`cin-<role>` highlights), and opens the note.
 
 "Read again more carefully" sends the next effort (`NEXT_EFFORT`) with `force: true`. A result replaces the cache
