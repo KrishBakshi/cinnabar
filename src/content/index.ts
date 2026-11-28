@@ -7,6 +7,8 @@ import { KIND_LABEL, PDF_LINE, type Kind } from "../shared/classify";
 import { CONFIG } from "../shared/config";
 import { loadSettings, saveSettings } from "../shared/settings";
 import type { Effort, ErrorCode, Line, ToPage, ToWorker } from "../shared/types";
+import { targetCount } from "../shared/prompt";
+import { textrank } from "../shared/textrank";
 import { siteAnswer, siteKey } from "../shared/util";
 import { extract, findBody, isArticle, type PageLine } from "./extract";
 import { Note, type Attention, type Handlers } from "./note";
@@ -92,8 +94,14 @@ async function start() {
 
   if (!isArticle(lines)) return note.attention("notArticle");
 
+  // First pass: TextRank picks as many sentences as the model will; shown grey until the answer arrives.
+  const sentences = lines.filter((l) => !l.heading && l.i !== null);
+  let firstPass: number[] | null = null;
+  const quickPicks = () => (firstPass ??= textrank(sentences.map((l) => l.text), targetCount(sentences.length, settings.density)).map((j) => sentences[j]!.i!));
+
   function run(effort?: Effort, force = false) {
     stop();
+    if (!force) note.pending(quickPicks()); // "Read again" keeps the coloured highlights
     stop = connect({ type: "highlight", url: location.href, title, effort, force,
       lines: lines.map(({ i, text, heading }): Line => ({ i, text, heading })) },
     (m) => {
