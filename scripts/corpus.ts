@@ -6,8 +6,9 @@
  * (CHROME=path to override), so they are judged as the extension sees them.
  */
 import { parseHTML } from "linkedom";
+import { parse, serialize } from "parse5";
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
@@ -27,7 +28,7 @@ const rows: Row[] = (await Bun.file(dir + "urls.tsv").text()).split("\n")
 
 // extract.ts reads the global `document`; linkedom's Range is stubbed because only the sentence count matters here.
 const g = globalThis as any;
-g.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3 };
+g.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3 };
 const ex = await import("../src/content/extract");
 
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -37,17 +38,20 @@ const visibleChars = (h: string) =>
   h.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
 
 /** A bot check (Cloudflare, Akamai, captcha) stands in for the page: no verdict on Cinnabar either way. */
-const BOT_CHECK = /<title>\s*(just a moment|attention required|access denied|are you a robot|security check|please verify)|cf-chl-|challenge-platform|captcha-delivery|px-captcha/i;
+const BOT_CHECK = /<title>\s*(just a moment|attention required|access denied|are you a robot|security check|please verify)|cf-chl-|challenge-platform|captcha-delivery|px-captcha|amzn-captcha/i;
 
 /** The page as the extension sees it: rendered by headless Chrome, scripts run. */
 async function render(url: string): Promise<string | undefined> {
   if (!(await Bun.file(CHROME).exists())) return undefined;
-  const profile = `${tmpdir()}/cinnabar-corpus-${process.pid}`;
+  // One profile per Chrome: instances running at once can't share one.
+  const profile = mkdtempSync(`${tmpdir()}/cinnabar-corpus-`);
   const p = Bun.spawn([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${profile}`,
     "--virtual-time-budget=8000", `--user-agent=${UA}`, "--dump-dom", url], { stdout: "pipe", stderr: "ignore" });
   const timer = setTimeout(() => p.kill(), 60_000);
   const out = await new Response(p.stdout).text();
   clearTimeout(timer);
+  await p.exited;
+  rmSync(profile, { recursive: true, force: true });
   return visibleChars(out) > 200 ? out : undefined;
 }
 
@@ -67,7 +71,7 @@ async function html(url: string): Promise<{ html?: string; rendered?: boolean; e
       error = BOT_CHECK.test(text) ? "bot check" : "empty shell";
     } else error = `HTTP ${res.status}`;
   } catch (e) { error = String((e as Error).message ?? e).slice(0, 40); }
-  const out = await render(url);
+  const out = await renderSlot(() => render(url));
   if (!out) return { error: `${error}; not rendered` };
   if (BOT_CHECK.test(out)) return { error: `${error}; bot check` };
   await Bun.write(`${key}.rendered.html`, out);
@@ -79,10 +83,27 @@ const describe = (el: Element | null) =>
 
 type Result = { r: Row; status: "pass" | "FAIL" | "fetch" | "ok" | "no"; note: string };
 
-async function run(r: Row): Promise<Result> {
-  const got = await html(r.url);
+/** Runs `fn` over `items` with at most `n` at a time, keeping order. */
+async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i]!); }
+  }));
+  return out;
+}
+
+let renders = 0;
+const renderSlot = async <R>(fn: () => Promise<R>): Promise<R> => {
+  while (renders >= 3) await Bun.sleep(200);
+  renders++;
+  try { return await fn(); } finally { renders--; }
+};
+
+function judge(r: Row, got: Awaited<ReturnType<typeof html>>): Result {
   if (!got.html) return { r, status: "fetch", note: got.error ?? "" };
-  const { document } = parseHTML(got.html);
+  // linkedom does not apply the HTML parsing rules (implied <head>/<body>, unclosed tags); parse5 does, as browsers do.
+  const { document } = parseHTML(serialize(parse(got.html)));
   g.document = document;
   document.createRange = () => ({ setStart() {}, setEnd() {} }) as any;
   try {
@@ -96,9 +117,14 @@ async function run(r: Row): Promise<Result> {
   } catch (e) { return { r, status: "FAIL", note: "threw: " + String((e as Error).message).slice(0, 60) }; }
 }
 
-// One page at a time: extract.ts uses the global document.
-const results: Result[] = [];
-for (const r of rows) results.push(await run(r));
+// Fetching runs in parallel; judging runs one page at a time, because extract.ts uses the global document.
+let done = 0;
+const pages = await pool(rows, 8, async (r) => {
+  const got = await html(r.url);
+  if (++done % 50 === 0) console.error(`fetched ${done}/${rows.length}`);
+  return got;
+});
+const results = rows.map((r, i) => judge(r, pages[i]!));
 
 const count = (s: string) => results.filter((x) => x.status === s).length;
 for (const x of results) {
