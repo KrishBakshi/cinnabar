@@ -70,6 +70,38 @@ describe("findBody and extract", () => {
     expect(isArticle(read(doc).lines)).toBe(true);
   });
 
+  test("prose set in heading tags is read, and a cookie panel never is (palantir.com letters)", () => {
+    const prose = (n: number) => para(`letter ${n}`, 4).replace(/<\/?p>/g, "");
+    const doc = page(`
+      <main><section id="letter-hero"><h1>In Defense of Europe</h1></section>
+        <section id="letter-paragraph"><div class="text">
+          ${[1, 2, 3, 4, 5, 6].map((n) => `<h3>${prose(n)}</h3>`).join("")}
+          <h3>A short heading stays a heading</h3>
+          <h3>Is a question heading still a heading?</h3>
+          <h3>A short paragraph in a heading tag ends like a sentence.</h3>
+        </div></section>
+      </main>
+      <div id="onetrust-consent-sdk"><div id="onetrust-pc-sdk" class="otPcTab"><div class="ot-tab-desc">
+        ${paras("cookie", 8)}
+      </div></div></div>`);
+    const { lines, text } = read(doc);
+    expect(isArticle(lines)).toBe(true);
+    expect(text).toContain("letter 6 section");
+    expect(text).not.toContain("cookie");
+    expect(lines.filter((l) => l.heading).map((l) => l.text))
+      .toEqual(["In Defense of Europe", "A short heading stays a heading", "Is a question heading still a heading?"]);
+    expect(text).toContain("A short paragraph in a heading tag ends like a sentence.");
+  });
+
+  test("a consent dialog is skipped even when it is the longest text on the page", () => {
+    const doc = page(`
+      <article>${paras("body", 5)}</article>
+      <div role="dialog" aria-modal="true">${paras("consent", 10)}</div>`);
+    const { text } = read(doc);
+    expect(text).toContain("body 5 section");
+    expect(text).not.toContain("consent");
+  });
+
   test("a body that is itself one text block is read (arXiv abstract)", () => {
     const doc = page(`
       <main><div class="leftcolumn">

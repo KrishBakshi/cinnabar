@@ -58,6 +58,8 @@ export const CONFIG = {
   minSentenceChars: 25,
   minArticleSentences: 5,
   minArticleChars: 600,
+  /** Longer than this, an h1–h4 is prose set in a heading tag (palantir.com letters), not a heading. */
+  maxHeadingChars: 200,
   maxPageChars: 400_000,
   cacheMaxEntries: 5000,
   cacheMaxAgeDays: 30,

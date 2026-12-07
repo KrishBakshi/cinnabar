@@ -6,7 +6,9 @@ export interface PageLine extends Line {
   range?: Range;
 }
 
-const SKIP = "nav,aside,footer,form,header,figure,button,script,style,noscript";
+/** Never part of an article. Dialogs and consent panels (OneTrust and the like) sit in the page with real paragraphs. */
+const SKIP = "nav,aside,footer,form,header,figure,button,script,style,noscript,"
+  + "dialog,[role=dialog],[role=alertdialog],[aria-modal=true],[id*=consent],[class*=consent],[id*=onetrust]";
 const NOISE = /(^|[_-])(footer|sidebar|related|comment|comments|newsletter|promo|share|social|subscribe|advert|ad-|cookie)([_-]|$)/i;
 /** Layout modifiers name a feature of the element, not what it is: post-with-sidebar, has-comments, no-share. */
 const MODIFIER = /(^|[_-])(with|has|no|without)[_-][a-z0-9]+/gi;
@@ -25,9 +27,20 @@ const depth = (el: Element) => { let d = 0; for (let x: Element | null = el; x; 
 const noisy = (el: Element) =>
   `${el.id} ${typeof el.className === "string" ? el.className : ""}`.split(/\s+/).some((t) => NOISE.test(t.replace(MODIFIER, "")));
 
-/** Text-bearing blocks: long paragraphs, plus quotes and text-only divs (arXiv abstracts, status pages). */
+/**
+ * A heading is short and doesn't end with a full stop. An h1–h4 that is long, or ends like a sentence, is prose a site
+ * styled with a heading tag (palantir.com letters) and is read like a paragraph. Question headings stay headings.
+ */
+const isHeading = (el: Element) => {
+  if (!/^H[1-4]$/.test(el.tagName)) return false;
+  const t = clean(el.textContent ?? "");
+  return t.length <= CONFIG.maxHeadingChars && !(t.length >= MIN_SENTENCE && /\.["”’)]?$/.test(t));
+};
+
+/** Text-bearing blocks: long paragraphs, plus quotes, text-only divs (arXiv abstracts, status pages) and prose headings. */
 function textBlocks(root: ParentNode): Element[] {
-  return [...root.querySelectorAll("p, blockquote, div")].filter((el) => {
+  return [...root.querySelectorAll("p, blockquote, div, h1, h2, h3, h4")].filter((el) => {
+    if (isHeading(el)) return false;
     if (el.tagName === "DIV" && el.querySelector("p, div, blockquote, li, h1, h2, h3, h4")) return false;
     return textLen(el) > 80;
   });
@@ -108,7 +121,7 @@ export function extract(body: Element): PageLine[] {
   for (const el of blocks) {
     const { s, nodes } = textNodes(el);
     if (!nodes.length || clean(s).length < 2) continue;
-    if (/^H[1-4]$/.test(el.tagName)) { out.push({ i: null, heading: true, text: clean(s) }); continue; }
+    if (isHeading(el)) { out.push({ i: null, heading: true, text: clean(s) }); continue; }
     for (const part of seg.segment(s)) {
       const raw = part.segment;
       const text = clean(raw);
