@@ -17,7 +17,8 @@ article	deepmind	https://deepmind.google/blog/alphaevolve-a-gemini-powered-codin
 article	deepmind	https://deepmind.google/blog/millions-of-new-materials-discovered-with-deep-learning/
 article	databricks	https://www.databricks.com/blog/beyond-semantic-model-composable-metrics-ai-agents
 article	databricks	https://www.databricks.com/blog/efficient-column-updates-add-and-update-columns-10x-faster
-article	palantir	https://www.palantir.com/newsroom/letters/in-defense-of-europe/
+article	palantir	https://www.palantir.com/newsroom/letters/in-defense-of-europe/en/
+not	palantir	https://www.palantir.com/newsroom/letters/in-defense-of-europe/
 article	anthropic	https://www.anthropic.com/news/2026-usage-policy-update
 article	anthropic	https://www.anthropic.com/news/an-update-on-independent-evaluators
 article	microsoft-research	https://www.microsoft.com/en-us/research/blog/forecasting-space-weather-risks-on-power-grids/
