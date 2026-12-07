@@ -17,7 +17,7 @@ const MARKERS = [
   '[itemprop="articleBody"]', ".entry-content", ".post-content", ".post-body", ".article-body", ".article-content",
   ".story-body", "article", ".abstract", "main",
 ];
-const BLOCKS = "h1, h2, h3, h4, p, li, blockquote, div";
+const BLOCKS = "h1, h2, h3, h4, p, li, blockquote, div, td";
 const MIN_SENTENCE = CONFIG.minSentenceChars;
 
 export const clean = (s: string) => s.replace(/[​-‍ ]/g, " ").replace(/\s+/g, " ").trim();
@@ -37,11 +37,19 @@ const isHeading = (el: Element) => {
   return t.length <= CONFIG.maxHeadingChars && !(t.length >= MIN_SENTENCE && /\.["”’)]?$/.test(t));
 };
 
-/** Text-bearing blocks: long paragraphs, plus quotes, text-only divs (arXiv abstracts, status pages) and prose headings. */
+/** Elements that hold other blocks. A div or table cell without any of these inside is itself a text block. */
+const INNER = "p, div, blockquote, li, h1, h2, h3, h4";
+/**
+ * A container with only inline content inside: a text-only div (arXiv abstracts, status pages) or a table cell
+ * holding prose (old-web layouts like paulgraham.com, where an essay is a <td><font> with <br> paragraphs).
+ */
+const textOnly = (el: Element) =>
+  el.tagName === "DIV" ? !el.querySelector(INNER) : el.tagName === "TD" ? !el.querySelector(`${INNER}, td`) : true;
+
+/** Text-bearing blocks: long paragraphs, plus quotes, text-only divs and table cells, and prose headings. */
 function textBlocks(root: ParentNode): Element[] {
-  return [...root.querySelectorAll("p, blockquote, div, h1, h2, h3, h4")].filter((el) => {
-    if (isHeading(el)) return false;
-    if (el.tagName === "DIV" && el.querySelector("p, div, blockquote, li, h1, h2, h3, h4")) return false;
+  return [...root.querySelectorAll("p, blockquote, div, td, h1, h2, h3, h4")].filter((el) => {
+    if (isHeading(el) || !textOnly(el)) return false;
     return textLen(el) > 80;
   });
 }
@@ -74,13 +82,25 @@ export function findBody(doc: Document = document): Element | null {
   return best;
 }
 
+/**
+ * The block's text and where each text node starts in it. A <br> adds a line break, which ends a sentence, so lines
+ * split by <br> (a date above an essay, <br><br> paragraphs) don't run together. The break belongs to no node;
+ * rangeFor() maps offsets inside it to the end of the text before it.
+ */
 function textNodes(el: Element) {
-  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement?.closest("script,style,noscript") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (n) =>
+      n.nodeType === 1
+        ? ((n as Element).tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
+        : n.parentElement?.closest("script,style,noscript") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   });
   const nodes: { n: Text; start: number }[] = [];
   let s = "";
-  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) { nodes.push({ n, start: s.length }); s += n.nodeValue ?? ""; }
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (n.nodeType === 1) { s += "\n"; continue; }
+    nodes.push({ n: n as Text, start: s.length });
+    s += n.nodeValue ?? "";
+  }
   return { s, nodes };
 }
 
@@ -115,7 +135,7 @@ export function extract(body: Element): PageLine[] {
     if (!el.matches(BLOCKS)) return false;
     for (let x: Element | null = el; x && x !== body; x = x.parentElement) if (x.matches(SKIP) || isNoise(x)) return false;
     if (el.matches("li, blockquote") && el.querySelector("p, li")) return false;
-    if (el.tagName === "DIV" && (el.querySelector("p, div, blockquote, li, h1, h2, h3, h4") || textLen(el) <= 80)) return false;
+    if ((el.tagName === "DIV" || el.tagName === "TD") && (!textOnly(el) || textLen(el) <= 80)) return false;
     return true;
   });
   for (const el of blocks) {

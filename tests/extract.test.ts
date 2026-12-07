@@ -7,7 +7,7 @@ import { parseHTML } from "linkedom";
 import { extract, findBody, isArticle } from "../src/content/extract";
 
 const g = globalThis as any;
-g.NodeFilter ??= { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3 };
+g.NodeFilter ??= { SHOW_ELEMENT: 1, SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3 };
 
 /** Parses a page and makes it the global document, which extract() uses for tree walkers and ranges. */
 function page(body: string) {
@@ -100,6 +100,19 @@ describe("findBody and extract", () => {
     const { text } = read(doc);
     expect(text).toContain("body 5 section");
     expect(text).not.toContain("consent");
+  });
+
+  test("an essay in table cells with <br> paragraphs is read, one sentence per line (paulgraham.com)", () => {
+    const prose = (n: number) => para(`essay ${n}`, 3).replace(/<\/?p>/g, "");
+    const doc = page(`
+      <table><tr><td><img src="nav.gif"></td><td>
+        <table><tr><td><font size="2" face="verdana">November 2022<br><br>${[1, 2, 3].map(prose).join("<br><br>")}</font></td></tr></table>
+      </td></tr></table>`);
+    const { lines } = read(doc);
+    const s = lines.filter((l) => !l.heading).map((l) => l.text);
+    expect(isArticle(lines)).toBe(true);
+    expect(s.length).toBe(9);
+    expect(s[0]).toStartWith("The essay 1 section");
   });
 
   test("a body that is itself one text block is read (arXiv abstract)", () => {
