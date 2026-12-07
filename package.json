@@ -9,11 +9,13 @@
     "icons": "bun run scripts/icons.ts",
     "fonts": "bun run scripts/fonts.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "corpus": "bun run scripts/corpus.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
     "@types/chrome": "^0.3.7",
+    "linkedom": "^0.18.15",
     "typescript": "^7.0.2"
   },
   "dependencies": {

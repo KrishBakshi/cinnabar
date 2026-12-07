@@ -11,6 +11,7 @@ bun install
 bun run build       # dist/: bundles every entry with Bun.build, copies static/ and pdf.js assets
 bun test            # tests/*.test.ts (bun:test): pure logic, no browser
 bun run typecheck   # tsc --noEmit
+bun run corpus      # article gate over tests/corpus/urls.tsv (network; --group, --refresh, --verbose)
 bun run icons       # redraws static/icons/*.png (checked in; only after changing the mark)
 bun run fonts       # downloads the woff2 files into static/fonts/ (checked in)
 ```
