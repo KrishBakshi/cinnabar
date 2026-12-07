@@ -7,14 +7,23 @@ export interface PageLine extends Line {
 }
 
 const SKIP = "nav,aside,footer,form,header,figure,button,script,style,noscript";
-const NOISE = /(^|[\s_-])(footer|sidebar|related|comment|comments|newsletter|promo|share|social|subscribe|advert|ad-|cookie)([\s_-]|$)/i;
-const MARKERS = ['[itemprop="articleBody"]', "article", ".abstract", "main"];
+const NOISE = /(^|[_-])(footer|sidebar|related|comment|comments|newsletter|promo|share|social|subscribe|advert|ad-|cookie)([_-]|$)/i;
+/** Layout modifiers name a feature of the element, not what it is: post-with-sidebar, has-comments, no-share. */
+const MODIFIER = /(^|[_-])(with|has|no|without)[_-][a-z0-9]+/gi;
+/** Containers that sites use for the article text. The deepest one that holds most of the text wins. */
+const MARKERS = [
+  '[itemprop="articleBody"]', ".entry-content", ".post-content", ".post-body", ".article-body", ".article-content",
+  ".story-body", "article", ".abstract", "main",
+];
+const BLOCKS = "h1, h2, h3, h4, p, li, blockquote, div";
 const MIN_SENTENCE = CONFIG.minSentenceChars;
 
 export const clean = (s: string) => s.replace(/[​-‍ ]/g, " ").replace(/\s+/g, " ").trim();
 const textLen = (el: Element) => clean(el.textContent ?? "").length;
 const depth = (el: Element) => { let d = 0; for (let x: Element | null = el; x; x = x.parentElement) d++; return d; };
-const noisy = (el: Element) => NOISE.test(`${el.id} ${typeof el.className === "string" ? el.className : ""}`);
+/** Judged per id or class token, so one modifier class can't make a whole article look like a sidebar. */
+const noisy = (el: Element) =>
+  `${el.id} ${typeof el.className === "string" ? el.className : ""}`.split(/\s+/).some((t) => NOISE.test(t.replace(MODIFIER, "")));
 
 /** Text-bearing blocks: long paragraphs, plus quotes and text-only divs (arXiv abstracts, status pages). */
 function textBlocks(root: ParentNode): Element[] {
@@ -25,19 +34,20 @@ function textBlocks(root: ParentNode): Element[] {
 }
 
 /**
- * 1. Use the page's own article marker if it holds most of the text.
+ * 1. Use the page's own article marker if one holds most of the text. When several do, the deepest is the most
+ *    specific: `.entry-content` over the `article` around it, `article` over `main` with related posts beside it.
  * 2. Otherwise take the deepest element holding at least 70% of the long-block text, skipping footers, sidebars etc.
  */
 export function findBody(doc: Document = document): Element | null {
   const blocks = textBlocks(doc.body ?? doc).filter((b) => !b.closest(SKIP));
   if (!blocks.length) return null;
   const total = blocks.reduce((a, b) => a + textLen(b), 0);
-  for (const sel of MARKERS) {
-    for (const m of doc.querySelectorAll(sel)) {
-      const inside = blocks.filter((b) => m.contains(b)).reduce((a, b) => a + textLen(b), 0);
-      if (inside >= 0.6 * total && !noisy(m)) return m;
-    }
+  let marked: Element | null = null;
+  for (const m of doc.querySelectorAll(MARKERS.join(","))) {
+    const inside = blocks.filter((b) => m.contains(b)).reduce((a, b) => a + textLen(b), 0);
+    if (inside >= 0.6 * total && !noisy(m) && (!marked || depth(m) > depth(marked))) marked = m;
   }
+  if (marked) return marked;
   const mass = new Map<Element, number>();
   for (const b of blocks) {
     const n = textLen(b);
@@ -80,8 +90,17 @@ export function extract(body: Element): PageLine[] {
   const seg = new Intl.Segmenter("en", { granularity: "sentence" });
   const out: PageLine[] = [];
   let i = 0;
-  const blocks = [...body.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, div")].filter((el) => {
-    for (let x: Element | null = el; x && x !== body; x = x.parentElement) if (x.matches(SKIP) || noisy(x)) return false;
+  // A wrapper with a noisy name that holds half the body or more is the article itself, not a box beside it.
+  const half = textLen(body) / 2;
+  const noise = new Map<Element, boolean>();
+  const isNoise = (x: Element) => {
+    if (!noise.has(x)) noise.set(x, noisy(x) && textLen(x) < half);
+    return noise.get(x)!;
+  };
+  // The body itself counts when it is a single text block (an arXiv abstract's blockquote).
+  const blocks = [body, ...body.querySelectorAll(BLOCKS)].filter((el) => {
+    if (!el.matches(BLOCKS)) return false;
+    for (let x: Element | null = el; x && x !== body; x = x.parentElement) if (x.matches(SKIP) || isNoise(x)) return false;
     if (el.matches("li, blockquote") && el.querySelector("p, li")) return false;
     if (el.tagName === "DIV" && (el.querySelector("p, div, blockquote, li, h1, h2, h3, h4") || textLen(el) <= 80)) return false;
     return true;

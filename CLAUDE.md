@@ -41,7 +41,7 @@ a real browser (see "Testing in a browser").
 | `src/options/` | Settings page (`options.ts`, one file, string templates) and the OpenRouter OAuth PKCE sign-in |
 | `src/shared/` | TextRank first pass, types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
 | `static/` | `manifest.json`, the HTML shells (settings styles live in `options.html`), icons, fonts |
-| `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts` |
+| `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts`, `extract.test.ts` (body finding on trimmed real pages, linkedom); `corpus/urls.tsv` (real pages for `bun run corpus`; HTML cached in `corpus/cache/`, gitignored) |
 | `docs/` | `openrouter-byok.md` (keys, models, cost), `highlight-pipeline.md`, the README banners |
 
 Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `auto.js` (IIFE, because
@@ -53,8 +53,10 @@ Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `aut
 1. **Start.** The toolbar button or ⌘⇧S runs `chrome.action.onClicked` in the worker, which injects `content.js`. If
    `window.__cinnabar` already exists the script only toggles the note; otherwise `start()` runs. Automatic mode
    reaches the same place: `auto.js` sends `auto_ready` and leaves `window.__cinnabarAuto` with its decision.
-2. **Extract.** `findBody()` takes the page's article marker if it holds most of the text, else the deepest element
-   holding 70% of the long-block text, skipping `nav, aside, footer, form, header, figure, ...` and noisy class names.
+2. **Extract.** `findBody()` takes the deepest article marker (`.entry-content`, `article`, `main`, ...) holding 60% of
+   the long-block text, else the deepest element holding 70%, skipping `nav, aside, footer, form, header, figure, ...`
+   and noisy class names. Noise is judged per class token, and modifiers like `post-with-sidebar` don't count; a noisy
+   wrapper holding half the body is the article, not noise. Run `bun run corpus` after changing any of this.
    `extract()` returns sentences of at least `minSentenceChars`; headings are sent for context with `i: null` and are
    never picked. `isArticle()` needs `minArticleSentences` and `minArticleChars`.
 3. **First pass.** TextRank (`src/shared/textrank.ts`, TF-IDF overlap, on the page, no network) picks as many
