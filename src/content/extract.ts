@@ -21,11 +21,22 @@ const BLOCKS = "h1, h2, h3, h4, p, li, blockquote, div, td";
 const MIN_SENTENCE = CONFIG.minSentenceChars;
 
 export const clean = (s: string) => s.replace(/[​-‍ ]/g, " ").replace(/\s+/g, " ").trim();
-const textLen = (el: Element) => clean(el.textContent ?? "").length;
+/** Visible text length: code and data in script, style and template elements is not text (aws.amazon.com footers). */
+const textLen = (el: Element) => {
+  let n = clean(el.textContent ?? "").length;
+  for (const x of el.querySelectorAll("script, style, noscript, template")) n -= clean(x.textContent ?? "").length;
+  return Math.max(0, n);
+};
 const depth = (el: Element) => { let d = 0; for (let x: Element | null = el; x; x = x.parentElement) d++; return d; };
-/** Judged per id or class token, so one modifier class can't make a whole article look like a sidebar. */
-const noisy = (el: Element) =>
-  `${el.id} ${typeof el.className === "string" ? el.className : ""}`.split(/\s+/).some((t) => NOISE.test(t.replace(MODIFIER, "")));
+/**
+ * Judged per id or class token, so one modifier class can't make a whole article look like a sidebar. The page's own
+ * <article> tag outranks a class-name guess (Substack's article.newsletter-post): it is noise only as a comment, which
+ * some themes also mark up as <article>.
+ */
+const noisy = (el: Element) => {
+  const tokens = `${el.id} ${typeof el.className === "string" ? el.className : ""}`.split(/\s+/).map((t) => t.replace(MODIFIER, ""));
+  return el.tagName === "ARTICLE" ? tokens.some((t) => /(^|[_-])comments?([_-]|$)/i.test(t)) : tokens.some((t) => NOISE.test(t));
+};
 
 /**
  * A heading is short and doesn't end with a full stop. An h1–h4 that is long, or ends like a sentence, is prose a site
@@ -37,21 +48,36 @@ const isHeading = (el: Element) => {
   return t.length <= CONFIG.maxHeadingChars && !(t.length >= MIN_SENTENCE && /\.["”’)]?$/.test(t));
 };
 
-/** Elements that hold other blocks. A div or table cell without any of these inside is itself a text block. */
-const INNER = "p, div, blockquote, li, h1, h2, h3, h4";
-/**
- * A container with only inline content inside: a text-only div (arXiv abstracts, status pages) or a table cell
- * holding prose (old-web layouts like paulgraham.com, where an essay is a <td><font> with <br> paragraphs).
- */
-const textOnly = (el: Element) =>
-  el.tagName === "DIV" ? !el.querySelector(INNER) : el.tagName === "TD" ? !el.querySelector(`${INNER}, td`) : true;
+/** Elements that hold blocks of their own. */
+const NESTED = "p, div, blockquote, li, h1, h2, h3, h4, td";
+const isBox = (el: Element) => el.tagName === "DIV" || el.tagName === "TD";
 
-/** Text-bearing blocks: long paragraphs, plus quotes, text-only divs and table cells, and prose headings. */
-function textBlocks(root: ParentNode): Element[] {
-  return [...root.querySelectorAll("p, blockquote, div, td, h1, h2, h3, h4")].filter((el) => {
-    if (isHeading(el) || !textOnly(el)) return false;
-    return textLen(el) > 80;
-  });
+/** A div's or table cell's loose text: what is not inside a block nested in it. */
+function looseLen(el: Element): number {
+  let n = textLen(el);
+  for (const d of el.querySelectorAll(NESTED)) if (d.parentElement?.closest(NESTED) === el) n -= textLen(d);
+  return n;
+}
+
+/**
+ * A div or table cell is a text block when its loose text is long and is most of what it holds: a text-only div
+ * (arXiv abstracts, status pages), or an essay in a table cell with a quote inside (paulgraham.com, <td><font> with
+ * <br> paragraphs). Layout wrappers hold their text in nested blocks, so they don't qualify.
+ */
+const boxText = (el: Element) => {
+  const loose = looseLen(el);
+  return loose > 80 && loose >= textLen(el) / 2 ? loose : 0;
+};
+
+/** Text-bearing blocks and the length each adds: long paragraphs, quotes, prose headings, text-holding boxes. */
+function textBlocks(root: ParentNode): { el: Element; n: number }[] {
+  const out: { el: Element; n: number }[] = [];
+  for (const el of root.querySelectorAll("p, blockquote, div, td, h1, h2, h3, h4")) {
+    if (isHeading(el)) continue;
+    const n = isBox(el) ? boxText(el) : textLen(el);
+    if (n > 80) out.push({ el, n });
+  }
+  return out;
 }
 
 /**
@@ -60,18 +86,17 @@ function textBlocks(root: ParentNode): Element[] {
  * 2. Otherwise take the deepest element holding at least 70% of the long-block text, skipping footers, sidebars etc.
  */
 export function findBody(doc: Document = document): Element | null {
-  const blocks = textBlocks(doc.body ?? doc).filter((b) => !b.closest(SKIP));
+  const blocks = textBlocks(doc.body ?? doc).filter((b) => !b.el.closest(SKIP));
   if (!blocks.length) return null;
-  const total = blocks.reduce((a, b) => a + textLen(b), 0);
+  const total = blocks.reduce((a, b) => a + b.n, 0);
   let marked: Element | null = null;
   for (const m of doc.querySelectorAll(MARKERS.join(","))) {
-    const inside = blocks.filter((b) => m.contains(b)).reduce((a, b) => a + textLen(b), 0);
+    const inside = blocks.filter((b) => m.contains(b.el)).reduce((a, b) => a + b.n, 0);
     if (inside >= 0.6 * total && !noisy(m) && (!marked || depth(m) > depth(marked))) marked = m;
   }
   if (marked) return marked;
   const mass = new Map<Element, number>();
-  for (const b of blocks) {
-    const n = textLen(b);
+  for (const { el: b, n } of blocks) {
     for (let el = b.parentElement; el && el !== doc.documentElement; el = el.parentElement) mass.set(el, (mass.get(el) ?? 0) + n);
   }
   let best: Element | null = null;
@@ -82,22 +107,25 @@ export function findBody(doc: Document = document): Element | null {
   return best;
 }
 
+/** True when the text node sits in another chosen block, which reads it itself. */
+const insideOther = (n: Node, el: Element, others: Set<Element>) => {
+  for (let x = n.parentElement; x && x !== el; x = x.parentElement) if (others.has(x)) return true;
+  return false;
+};
+
 /**
  * The block's text and where each text node starts in it. A <br> adds a line break, which ends a sentence, so lines
  * split by <br> (a date above an essay, <br><br> paragraphs) don't run together. The break belongs to no node;
- * rangeFor() maps offsets inside it to the end of the text before it.
+ * rangeFor() maps offsets inside it to the end of the text before it. Text in another chosen block is left to that
+ * block, so each piece is read once. Filtering happens here, not in a walker filter, so every DOM behaves alike.
  */
-function textNodes(el: Element) {
-  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (n) =>
-      n.nodeType === 1
-        ? ((n as Element).tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
-        : n.parentElement?.closest("script,style,noscript") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-  });
+function textNodes(el: Element, others: Set<Element>) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   const nodes: { n: Text; start: number }[] = [];
   let s = "";
   for (let n = w.nextNode(); n; n = w.nextNode()) {
-    if (n.nodeType === 1) { s += "\n"; continue; }
+    if (n.nodeType === 1) { if ((n as Element).tagName === "BR" && !insideOther(n, el, others)) s += "\n"; continue; }
+    if (n.parentElement?.closest("script,style,noscript") || insideOther(n, el, others)) continue;
     nodes.push({ n: n as Text, start: s.length });
     s += n.nodeValue ?? "";
   }
@@ -123,11 +151,12 @@ export function extract(body: Element): PageLine[] {
   const seg = new Intl.Segmenter("en", { granularity: "sentence" });
   const out: PageLine[] = [];
   let i = 0;
-  // A wrapper with a noisy name that holds half the body or more is the article itself, not a box beside it.
-  const half = textLen(body) / 2;
+  // A wrapper with a noisy name that holds nearly all the body is the article itself, misnamed. Comments can
+  // outweigh the post they sit under, so half is not enough.
+  const most = 0.8 * textLen(body);
   const noise = new Map<Element, boolean>();
   const isNoise = (x: Element) => {
-    if (!noise.has(x)) noise.set(x, noisy(x) && textLen(x) < half);
+    if (!noise.has(x)) noise.set(x, noisy(x) && textLen(x) < most);
     return noise.get(x)!;
   };
   // The body itself counts when it is a single text block (an arXiv abstract's blockquote).
@@ -135,11 +164,12 @@ export function extract(body: Element): PageLine[] {
     if (!el.matches(BLOCKS)) return false;
     for (let x: Element | null = el; x && x !== body; x = x.parentElement) if (x.matches(SKIP) || isNoise(x)) return false;
     if (el.matches("li, blockquote") && el.querySelector("p, li")) return false;
-    if ((el.tagName === "DIV" || el.tagName === "TD") && (!textOnly(el) || textLen(el) <= 80)) return false;
+    if (isBox(el) && !boxText(el)) return false;
     return true;
   });
+  const chosen = new Set(blocks);
   for (const el of blocks) {
-    const { s, nodes } = textNodes(el);
+    const { s, nodes } = textNodes(el, chosen);
     if (!nodes.length || clean(s).length < 2) continue;
     if (isHeading(el)) { out.push({ i: null, heading: true, text: clean(s) }); continue; }
     for (const part of seg.segment(s)) {

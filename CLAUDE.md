@@ -58,7 +58,10 @@ Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `aut
    and noisy class names. Noise is judged per class token, and modifiers like `post-with-sidebar` don't count; a noisy
    wrapper holding half the body is the article, not noise. Dialogs and consent panels are never the article. An
    h1–h4 longer than `maxHeadingChars` or ending with a full stop is prose set in a heading tag and is read as a
-   paragraph. Run `bun run corpus` after changing any of this.
+   paragraph. A div or table cell whose loose text (outside blocks nested in it) is long and most of it is a text
+   block (paulgraham.com essays in `<td><font>`); each piece of text is read once, by its innermost block, and `<br>`
+   ends a sentence. The page's own `<article>` outranks a class-name guess unless it is a comment. Script and style
+   text never counts. Run `bun run corpus` after changing any of this.
    `extract()` returns sentences of at least `minSentenceChars`; headings are sent for context with `i: null` and are
    never picked. `isArticle()` needs `minArticleSentences` and `minArticleChars`.
 3. **First pass.** TextRank (`src/shared/textrank.ts`, TF-IDF overlap, on the page, no network) picks as many

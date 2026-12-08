@@ -115,6 +115,35 @@ describe("findBody and extract", () => {
     expect(s[0]).toStartWith("The essay 1 section");
   });
 
+  test("loose text around a quote is read, and the quote only once (paulgraham.com/greatwork)", () => {
+    const prose = (n: number) => para(`essay ${n}`, 3).replace(/<\/?p>/g, "");
+    const doc = page(`
+      <table><tr><td><font>${prose(1)}<br><br>
+        <blockquote>The best lack all conviction, while the worst are full of passionate intensity, as the poem says.</blockquote>
+        ${prose(2)}<br><br>${prose(3)}</font></td></tr></table>`);
+    const s = read(doc).lines.filter((l) => !l.heading).map((l) => l.text);
+    expect(s.filter((t) => t.startsWith("The essay")).length).toBe(9);
+    expect(s.filter((t) => t.startsWith("The best lack")).length).toBe(1);
+  });
+
+  test("an <article> named like a newsletter box is still the article (Substack)", () => {
+    const doc = page(`
+      <div class="single-post-container"><article class="typography newsletter-post post">
+        <div class="available-content"><div class="body markup">${paras("post", 3)}</div></div>
+      </article>
+      <div class="comment-list">${paras("comment", 6)}</div></div>`);
+    const { lines, text } = read(doc);
+    expect(isArticle(lines)).toBe(true);
+    expect(text).toContain("post 3 section");
+    expect(text).not.toContain("comment");
+  });
+
+  test("an <article> that is a comment is still noise", () => {
+    const doc = page(`<main><div class="entry-content">${paras("body", 6)}</div>
+      <article class="comment">${para("comment")}</article></main>`);
+    expect(read(doc).text).not.toContain("comment");
+  });
+
   test("a body that is itself one text block is read (arXiv abstract)", () => {
     const doc = page(`
       <main><div class="leftcolumn">
