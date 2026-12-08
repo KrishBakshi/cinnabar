@@ -144,6 +144,17 @@ describe("findBody and extract", () => {
     expect(read(doc).text).not.toContain("comment");
   });
 
+  test("line breaks inside the source text are spaces, not sentence ends (hard-wrapped HTML)", () => {
+    const wrapped = "If you collected lists of techniques for doing great work in a lot\nof different fields, what would the\nintersection look like? I decided to find out by making it.\nThe answer turned out to be longer than I\nexpected, and stranger too.";
+    const doc = page(`<article><p>${wrapped}</p>${paras("body", 4)}</article>`);
+    const s = read(doc).lines.filter((l) => !l.heading).map((l) => l.text);
+    expect(s.slice(0, 3)).toEqual([
+      "If you collected lists of techniques for doing great work in a lot of different fields, what would the intersection look like?",
+      "I decided to find out by making it.",
+      "The answer turned out to be longer than I expected, and stranger too.",
+    ]);
+  });
+
   test("a body that is itself one text block is read (arXiv abstract)", () => {
     const doc = page(`
       <main><div class="leftcolumn">

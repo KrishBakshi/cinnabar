@@ -127,7 +127,9 @@ function textNodes(el: Element, others: Set<Element>) {
     if (n.nodeType === 1) { if ((n as Element).tagName === "BR" && !insideOther(n, el, others)) s += "\n"; continue; }
     if (n.parentElement?.closest("script,style,noscript") || insideOther(n, el, others)) continue;
     nodes.push({ n: n as Text, start: s.length });
-    s += n.nodeValue ?? "";
+    // A line break inside text shows as a space (hard-wrapped HTML like paulgraham.com), so it must not end a
+    // sentence: only <br> does. One character for one, so offsets into the node stay exact.
+    s += (n.nodeValue ?? "").replace(/[\n\r\t\f\v]/g, " ");
   }
   return { s, nodes };
 }
