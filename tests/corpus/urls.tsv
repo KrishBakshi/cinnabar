@@ -1,4 +1,4 @@
-# expect<TAB>group<TAB>url. expect: article = must pass isArticle, not = must fail, info = report only.
+# expect<TAB>group<TAB>url[<TAB>why]. expect: article = must pass isArticle, not = must fail, info = report only. why: the reason a row is not, when a feed or reading list offered it as an article.
 # Run: bun run corpus [--refresh] [--group nvidia]. Reading-list rows come from the 2026-11-12 proof-of-concept digest.
 article	nvidia	https://blogs.nvidia.com/blog/aws-vera-rubin-general-availability-amazon-ec2-agentic-physical-ai/
 article	nvidia-dev	https://developer.nvidia.com/blog/make-a-robot-arm-feel-weightless-with-nvidia-holoscan-5/
@@ -117,8 +117,8 @@ article	news/npr	https://www.npr.org/2026/12/07/g-s1-156830/germany-afd-saxony-a
 article	news/npr	https://www.npr.org/2026/12/07/g-s1-157819/malaysia-deports-1-450-myanmar-nationals-including-children-despite-safety-fears
 article	news/npr	https://www.npr.org/2026/12/07/g-s1-157811/up-first-newsletter-gadi-eisenkot-israel-chuck-schumer-government-shutdown-nvidia-mike-waltz
 article	news/cnn	https://edition.cnn.com/webview/politics/live-news/trump-indictment-stormy-daniels-news-04-03-23/index.html
-article	news/cnn	https://www.cnn.com/collections/intl-trump-040223/
-article	news/cnn	https://cnn.it/411KYN7
+not	news/cnn	https://www.cnn.com/collections/intl-trump-040223/	404 error page
+not	news/cnn	https://cnn.it/411KYN7	a viewer for an embedded court document; the page itself has 2 sentences
 article	news/cnn	https://edition.cnn.com/webview/europe/live-news/russia-ukraine-war-news-04-03-23/index.html
 article	news/al-jazeera	https://www.aljazeera.com/news/2026/12/7/government-declares-nigeria-ebola-free-after-42-days-without-infection?traffic_source=rss
 article	news/al-jazeera	https://www.aljazeera.com/sports/2026/12/7/england-chosen-to-host-uefa-nations-league-finals?traffic_source=rss
@@ -199,7 +199,7 @@ article	company/deepmind	https://deepmind.google/blog/cellgemma-predicting-cell-
 article	company/deepmind	https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity/
 article	company/deepmind	https://deepmind.google/blog/interpreting-mass-spectra-with-google-antigravity/
 article	company/deepmind	https://deepmind.google/blog/finding-faster-quantum-algorithms-with-agents-and-formal-verification/
-article	company/databricks	https://www.databricks.com/blog/ltap-action-lakebase-postgres-now-supports-real-time-analytics-live-operational-data
+not	company/databricks	https://www.databricks.com/blog/ltap-action-lakebase-postgres-now-supports-real-time-analytics-live-operational-data	Page Not Found: the feed links a removed post
 article	company/databricks	https://www.databricks.com/blog/fair-and-adaptive-admission-control-multi-tenant-systems
 article	company/databricks	https://www.databricks.com/blog/how-read-unity-catalog-iceberg-tables-gcp
 article	company/databricks	https://www.databricks.com/blog/how-partners-use-lakebase-postgres-branching-azure-databricks
@@ -260,7 +260,7 @@ article	company/apple-ml	https://machinelearning.apple.com/research/rubrics-priv
 article	company/apple-ml	https://machinelearning.apple.com/research/core-contextual-representations
 article	company/apple-ml	https://machinelearning.apple.com/research/hypertransport-amortized-conditioning
 article	company/apple-ml	https://machinelearning.apple.com/research/fastframes-video-generation
-article	company/mozilla	https://www.firefox.com/en-US/blog/
+not	company/mozilla	https://www.firefox.com/en-US/blog/	the blog index, not a post (og:type website)
 article	company/mozilla	https://blog.mozilla.org/en/mozilla/post-quantum-transition/
 article	company/mozilla	https://blog.mozilla.org/en/mozilla/ams-card-template/
 article	company/mozilla	https://blog.mozilla.org/en/firefox/firefox-161-updates/
@@ -275,7 +275,7 @@ article	company/palantir	https://blog.palantir.com/ai-sovereignty-is-your-alpha-
 article	company/vercel	https://vercel.com/changelog/workflow-sdk-adds-durable-rate-limits
 article	company/vercel	https://vercel.com/changelog/amazon-ergo-1-0-is-now-available-in-token-pass
 article	company/vercel	https://vercel.com/changelog/vercel-drives-now-supports-named-snapshots
-article	company/vercel	https://vercel.com/changelog/elastic-build-machines-can-now-select-a-14-vcpu-machine
+not	company/vercel	https://vercel.com/changelog/elastic-build-machines-can-now-select-a-14-vcpu-machine	short changelog entry (559 chars): below minArticleChars, highlightMin would mark most of it
 article	company/cloudflare	https://blog.cloudflare.com/project-quantum-leap/
 article	company/cloudflare	https://blog.cloudflare.com/varlock-joins-cloudflare/
 article	company/cloudflare	https://blog.cloudflare.com/pq-is-still-safe/
@@ -287,7 +287,7 @@ article	company/pinterest	https://medium.com/pinterest-engineering/safe-and-effi
 article	newsletter/platformer	https://www.platformer.news/peak-newsletter-substack-beehiiv/
 article	newsletter/platformer	https://www.platformer.news/jensen-huang-returns-nvidia/
 article	newsletter/platformer	https://www.platformer.news/anthropic-goes-public/
-article	newsletter/platformer	https://www.platformer.news/jensen-wants-to-come-back/
+not	newsletter/platformer	https://www.platformer.news/jensen-wants-to-come-back/	paywalled: no post text is served without a subscription
 article	newsletter/stratechery	https://stratechery.com/2026/encryption-and-ai-elliptic-curve-cryptography-nsa-nationalization/
 article	newsletter/stratechery	https://stratechery.com/2026/agent-questions/
 article	newsletter/stratechery	https://stratechery.com/2026/sharp-tech-on-video-the-future-of-shopping-the-amazon-obstacle-cryptography-concerns/
@@ -307,7 +307,7 @@ article	newsletter/pragmatic-engineer	https://newsletter.pragmaticengineer.com/p
 article	newsletter/lenny	https://www.lennysnewsletter.com/p/how-i-ai-how-two-basketball-coaches
 article	newsletter/lenny	https://www.lennysnewsletter.com/p/how-two-basketball-coaches-built
 article	newsletter/lenny	https://www.lennysnewsletter.com/p/inside-techs-fastest-growing-role
-article	newsletter/lenny	https://www.lennysnewsletter.com/p/community-wisdom-missing-the-joy
+not	newsletter/lenny	https://www.lennysnewsletter.com/p/community-wisdom-missing-the-joy	paywalled: only a one-sentence teaser is served
 article	newsletter/interconnects	https://www.interconnects.ai/p/podcast-21-amazons-ergo-open-model
 article	newsletter/interconnects	https://www.interconnects.ai/p/my-recent-talks-on-the-state-of-post
 article	newsletter/interconnects	https://www.interconnects.ai/p/open-source-ai-without-jensen
@@ -363,7 +363,7 @@ article	personal/karpathy	http://karpathy.github.io/2021/03/27/forward-pass/
 article	personal/simon-willison	https://simonwillison.net/2026/Dec/7/llm-ui-smells/
 article	personal/simon-willison	https://simonwillison.net/2026/Dec/6/datasette-apps/
 article	personal/simon-willison	https://simonwillison.net/2026/Dec/5/datasette-agent/
-article	personal/simon-willison	https://simonwillison.net/2026/Dec/5/datasette-llm/
+not	personal/simon-willison	https://simonwillison.net/2026/Dec/5/datasette-llm/	short note (509 chars): below minArticleChars, highlightMin would mark most of it
 article	community/dev-to	https://dev.to/bocha/serverless-deep-learning-with-onnx-and-aws-lambda-ml-zoomcamp-homework-d76
 article	community/dev-to	https://dev.to/scotthavird/a-portfolio-run-by-agents-week-of-2026-12-07-scott-havird-40gg
 article	community/dev-to	https://dev.to/rachellovestowrite/what-happened-in-ai-in-2026-global-year-in-review-agents-post-llm-cracks-and-neuro-symbolic-ai-34hm
