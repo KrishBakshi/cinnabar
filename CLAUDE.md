@@ -167,8 +167,8 @@ hairline frames only the body, never the red header, so no light edge shows arou
 - One module-level state, one `render()` that rebuilds `#app` from template strings, and one delegated click handler
   keyed by `data-*` attributes. Every user string passes through `esc()`.
 - Changes save as you go through `update()`, which shows "✓ Saved".
-- Destructive actions confirm first: Library rows ask "Remove?" inline (`confirmForget`; Cancel, Esc or any other
-  click backs out, focus starts on Cancel); "Clear all" uses `confirm()`.
+- Destructive actions confirm first: Library × and Clear all open the same centred dialog (Cancel, Esc or the dimmed
+  backdrop backs out; focus starts on Cancel). Clear all is red text (`danger-text`), not a filled button.
 - Stored but not acted on yet: `showTab`, `warnAt80`, `shareCorrections`.
 
 ## Design rules

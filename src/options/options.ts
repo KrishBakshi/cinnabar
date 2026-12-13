@@ -48,8 +48,12 @@ const tabFor: Partial<Record<Section, number>> = {};
 let themeOpen = false;
 let keyStatus: { kind: "idle" | "checking" | "ok" | "bad"; text: string } = { kind: "idle", text: "" };
 let query = "";
-/** The Library row whose × was pressed: it asks before anything is removed. */
-let confirmForget: string | null = null;
+/** Library article whose × was pressed: a centred dialog asks before anything is removed. */
+let confirmForget: { key: string } | null = null;
+/** Clear all was pressed: same centred dialog pattern before the Library is wiped. */
+let confirmClearAll = false;
+/** Used to restore pane and table scroll positions across re-renders within one section. */
+let renderedSection: Section | null = null;
 /** Name checks for the model fields: what was checked and what OpenRouter's list said. */
 const checks: Record<Slot, { name: string; result: Check | "checking" }> = { primary: { name: "", result: "empty" }, backup: { name: "", result: "empty" } };
 const checkTimers: Partial<Record<Slot, number>> = {};
@@ -261,6 +265,13 @@ async function billing(): Promise<string> {
   return tabs("billing", SECTIONS[3]!.tabs, [spending, limit]);
 }
 
+/** Title link in the Library table: the outbound icon sits on the last line with the text (see `.tail` in options.html). */
+function titleWithIcon(title: string): string {
+  const t = title.trim();
+  const cut = Math.max(t.search(/\S+$/), t.length - 12, 0);
+  return `${esc(t.slice(0, cut))}<span class="tail">${esc(t.slice(cut))}<span class="out">${svg(ICON.out, 14)}</span></span>`;
+}
+
 async function libraryView(): Promise<string> {
   const rows = await library();
   const bytes = await bytesInUse();
@@ -270,23 +281,45 @@ async function libraryView(): Promise<string> {
     const d = Math.floor((Date.now() - t) / 86400000);
     return d === 0 ? "Today" : d === 1 ? "Yesterday" : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   };
-  const pips = (r: LibraryRow) => ROLES.filter((x) => r.counts[x]).map((x) => `<span class="pip" title="${ROLE_INFO[x][0]}"><i style="background:var(--m-${x})"></i>${r.counts[x]}</span>`).join("");
   const host = (u: string) => { try { return new URL(u).hostname; } catch { return u; } };
-  const body = shown.map((r) => `<tr><td><a class="title" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(host(r.url))}">${esc(r.title)}<span class="muted" style="display:inline-flex">${svg(ICON.out, 14)}</span></a></td>
-      <td><span class="pips"><b style="font-weight:500">${r.total}</b>${pips(r)}</span></td><td>${EFFORT_PLANS[r.effort].label}</td>
-      <td class="mono">${(r.ms / 1000).toFixed(1)} s</td><td class="small">${when(r.created)}</td><td class="mono" style="text-align:right">${money(r.cost)}</td>
-      <td style="text-align:right">${confirmForget === r.key
-        ? `<span class="ask" role="group" aria-label="Remove ${esc(r.title)} from the Library?"><span class="small">Remove?</span>
-          <button type="button" class="btn danger" data-forget-yes="${esc(r.key)}">Remove</button>
-          <button type="button" id="forget-no" class="btn" data-forget-no>Cancel</button></span>`
-        : `<button type="button" class="btn quiet" aria-label="Remove ${esc(r.title)}" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button>`}</td></tr>`).join("");
+  const body = shown.map((r) => `<tr><td><a class="title" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(host(r.url))}">${titleWithIcon(r.title)}</a></td>
+      <td class="mono">${r.total}</td><td class="opt">${EFFORT_PLANS[r.effort].label}</td>
+      <td class="mono opt">${(r.ms / 1000).toFixed(1)} s</td><td class="small opt2">${when(r.created)}</td><td class="mono" style="text-align:right">${money(r.cost)}</td>
+      <td style="text-align:right"><button type="button" class="btn quiet" aria-label="Remove from library" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button></td></tr>`).join("");
   return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
       <input id="q" type="search" placeholder="Search titles and addresses" aria-label="Search the library" value="${esc(query)}">
       <span style="flex:1"></span><span class="small mono">${rows.length} article${rows.length === 1 ? "" : "s"} · ${Math.round(bytes / 1024)} KB · kept ${CONFIG.cacheMaxAgeDays} days</span>
       <button type="button" class="btn" data-act="export"${rows.length ? "" : " disabled"}>Export Markdown</button>
-      <button type="button" class="btn" data-act="clear"${rows.length ? "" : " disabled"}>Clear all</button></div>
-    ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th scope="col">Article</th><th scope="col">Highlights</th><th scope="col">Effort</th><th scope="col">Time</th><th scope="col">When</th><th scope="col" style="text-align:right">Cost</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${body}</tbody></table></div>`
+      <button type="button" class="btn quiet danger-text" data-act="clear"${rows.length ? "" : " disabled"}>Clear all</button></div>
+    ${rows.length ? `<div class="table-box"><table><thead><tr><th scope="col">Article</th><th scope="col">Highlights</th><th scope="col" class="opt">Effort</th><th scope="col" class="opt">Time</th><th scope="col" class="opt2">When</th><th scope="col" style="text-align:right">Cost</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${body}</tbody></table></div>`
       : `<p class="empty">Nothing here yet. Press ${keyText(MARK_KEYS())} on an article and it will appear here.</p>`}`;
+}
+
+/** Centred confirm for Library removals. Backdrop, Esc or Cancel backs out; focus starts on Cancel. */
+function libraryConfirmDialog(): string {
+  if (confirmForget) {
+    return `<div class="dialog-back" role="presentation">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-confirm-title" aria-describedby="library-confirm-text">
+      <h2 id="library-confirm-title" class="dialog-title">Are you sure you want to remove this read?</h2>
+      <p id="library-confirm-text" class="dialog-text">Reopening it will need a new read.</p>
+      <div class="dialog-actions">
+        <button type="button" id="library-confirm-no" class="btn" data-forget-no>Cancel</button>
+        <button type="button" class="btn danger" data-forget-yes="${esc(confirmForget.key)}">Remove</button>
+      </div>
+    </div>
+  </div>`;
+  }
+  if (!confirmClearAll) return "";
+  return `<div class="dialog-back" role="presentation">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-confirm-title" aria-describedby="library-confirm-text">
+      <h2 id="library-confirm-title" class="dialog-title">Are you sure you want to clear the library?</h2>
+      <p id="library-confirm-text" class="dialog-text">Every saved read will be removed from this browser.</p>
+      <div class="dialog-actions">
+        <button type="button" id="library-confirm-no" class="btn" data-clear-all-no>Cancel</button>
+        <button type="button" class="btn danger" data-clear-all-yes>Clear all</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function about(): string {
@@ -297,11 +330,20 @@ function about(): string {
 
 async function render() {
   const meta = SECTIONS.find((x) => x.id === section)!;
+  document.title = `${meta.title} · Cinnabar settings`;
   const content = section === "general" ? general() : section === "connection" ? connection() : section === "privacy" ? privacy()
     : section === "billing" ? await billing() : section === "library" ? await libraryView() : about();
   const focusId = (document.activeElement as HTMLElement | null)?.id;
-  app.innerHTML = `${await sidebar()}<main><header><div style="display:flex;align-items:baseline"><h1>${meta.title}</h1><span id="saved" class="saved" role="status">✓ Saved</span></div><p class="sub">${meta.sub}</p></header>${content}</main>`;
-  if (focusId) (document.getElementById(focusId) as HTMLElement | null)?.focus();
+  const openingConfirm = (confirmForget || confirmClearAll) && !document.getElementById("library-confirm-no");
+  // The page itself never scrolls: the right pane does, and in the Library only the table. Rebuilding #app would put
+  // both back at the top on every change, so keep their positions while the section stays the same.
+  const keep = section === renderedSection
+    ? [".pane", ".table-box"].map((sel) => [sel, document.querySelector(sel)?.scrollTop ?? 0] as const) : [];
+  app.innerHTML = `${await sidebar()}<div class="pane"><main${section === "library" ? ' class="fill"' : ""}><header><div style="display:flex;align-items:baseline"><h1>${meta.title}</h1><span id="saved" class="saved" role="status">✓ Saved</span></div><p class="sub">${meta.sub}</p></header>${content}</main></div>${libraryConfirmDialog()}`;
+  for (const [sel, top] of keep) { const el = document.querySelector(sel); if (el) el.scrollTop = top; }
+  renderedSection = section;
+  if (openingConfirm) document.getElementById("library-confirm-no")?.focus();
+  else if (focusId) (document.getElementById(focusId) as HTMLElement | null)?.focus();
   for (const slot of ["primary", "backup"] as const) {
     if (document.getElementById(slot) && s[FIELD[slot]] && checks[slot].name !== s[FIELD[slot]]) void runCheck(slot);
   }
@@ -311,13 +353,17 @@ async function render() {
 
 app.addEventListener("click", async (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-forget-yes],[data-forget-no],[data-clear]");
-  // A click anywhere but Remove (or another row's ×) cancels a pending removal.
-  if (confirmForget && el?.dataset.forgetYes === undefined && el?.dataset.forget === undefined) {
-    const key = confirmForget; confirmForget = null; await render();
-    if (el?.dataset.forgetNo !== undefined) return document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus();
-    if (!el) return;
+  // Backdrop only: clicks inside the dialog panel must not dismiss via the back layer.
+  if ((confirmForget || confirmClearAll) && t.classList.contains("dialog-back")) {
+    const key = confirmForget?.key;
+    const wasClear = confirmClearAll;
+    confirmForget = null; confirmClearAll = false;
+    await render();
+    if (key) return document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus();
+    if (wasClear) return document.querySelector<HTMLElement>('[data-act="clear"]')?.focus();
+    return;
   }
+  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-forget-yes],[data-forget-no],[data-clear-all-yes],[data-clear-all-no],[data-clear]");
   if (!el) { if (themeOpen && !t.closest(".theme")) { themeOpen = false; await render(); } return; }
   const d = el.dataset;
   if (d.tab !== undefined) { tabFor[section] = Number(d.tab); return render(); }
@@ -338,7 +384,22 @@ app.addEventListener("click", async (e) => {
   if (d.unblock) return update({ neverSend: s.neverSend.filter((h) => h !== d.unblock) });
   if (d.unsite) { const { [d.unsite]: _gone, ...rest } = s.autoSites; return update({ autoSites: rest }); }
   if (d.step) return update({ dailyLimitUsd: Math.max(0, Math.round((s.dailyLimitUsd + Number(d.step)) * 100) / 100) });
-  if (d.forget) { confirmForget = d.forget; await render(); return document.getElementById("forget-no")?.focus(); }
+  if (d.forgetNo !== undefined) {
+    const key = confirmForget?.key; confirmForget = null; await render();
+    return key ? document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus() : undefined;
+  }
+  if (d.clearAllNo !== undefined) {
+    confirmClearAll = false; await render();
+    return document.querySelector<HTMLElement>('[data-act="clear"]')?.focus();
+  }
+  if (d.clearAllYes !== undefined) {
+    confirmClearAll = false; await cacheClear(); return render();
+  }
+  if (d.forget) {
+    confirmClearAll = false;
+    confirmForget = { key: d.forget };
+    return render();
+  }
   if (d.forgetYes) { confirmForget = null; await cacheRemove(d.forgetYes); return render(); }
   switch (d.act) {
     case "theme": themeOpen = !themeOpen; return render();
@@ -358,7 +419,7 @@ app.addEventListener("click", async (e) => {
         await update({ apiKey: await connectOpenRouter() }, false);
         return check();
       } catch (err) { keyStatus = { kind: "bad", text: (err as Error).message }; return render(); }
-    case "clear": if (confirm("Remove every saved article from this browser?")) { await cacheClear(); return render(); } return;
+    case "clear": confirmForget = null; confirmClearAll = true; return render();
     case "export": return exportMarkdown();
   }
 });
@@ -413,10 +474,17 @@ function readHash() {
   section = SECTIONS.some((x) => x.id === h) ? h : "general";
 }
 
-window.addEventListener("hashchange", () => { readHash(); themeOpen = false; confirmForget = null; void render(); });
+window.addEventListener("hashchange", () => { readHash(); themeOpen = false; confirmForget = null; confirmClearAll = false; void render(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && themeOpen) { themeOpen = false; void render(); }
-  if (e.key === "Escape" && confirmForget) { const key = confirmForget; confirmForget = null; void render().then(() => document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus()); }
+  if (e.key === "Escape" && confirmForget) {
+    const key = confirmForget.key; confirmForget = null;
+    void render().then(() => document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus());
+  }
+  if (e.key === "Escape" && confirmClearAll) {
+    confirmClearAll = false;
+    void render().then(() => document.querySelector<HTMLElement>('[data-act="clear"]')?.focus());
+  }
 });
 app.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.target as HTMLElement).id === "key") (app.querySelector('[data-act="save-key"]') as HTMLElement | null)?.click();
