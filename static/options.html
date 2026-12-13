@@ -71,17 +71,19 @@
   /* overflow-wrap keeps long names (sites, titles, models) inside the column instead of widening the page. */
   main { min-height: 100%; min-width: 0; max-width: 1080px; padding: 44px clamp(24px, 6vw, 72px) 40px; display: flex; flex-direction: column; gap: 28px; overflow-wrap: anywhere; }
   main > * { min-width: 0; max-width: 100%; }
-  /* Library: the pane doesn't scroll; the header and toolbar stay and the table takes the rest of the height. */
+  /* List screens: the pane doesn't scroll; intro and add forms stay put and .list-scroll takes the rest. */
   .pane:has(main.fill) { overflow-y: hidden; }
   main.fill { height: 100%; }
-  main.fill > .table-box { flex: 1 1 0; min-height: 160px; }
+  main.fill > .tab-stack-fill { flex: 1 1 0; min-height: 0; }
+  .tab-stack-fill .tabpanel-fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+  main.fill .list-scroll { flex: 1 1 0; min-height: 160px; }
   @media (max-width: 799px) {
     html, body { height: auto; overflow: visible; }
     .app { flex-direction: column; height: auto; }
     aside.side { flex: none; overflow: visible; border-right: 0; border-bottom: 1px solid var(--hair); }
     .pane, .pane:has(main.fill) { overflow: visible; }
     main.fill { height: auto; }
-    main.fill > .table-box { flex: none; max-height: 70vh; }
+    main.fill .list-scroll { flex: none; max-height: 70vh; }
   }
   main h1 { margin: 0; font: 400 40px/1.12 "Newsreader", Georgia, serif; letter-spacing: -.01em; }
   main .sub { margin: 8px 0 0; font: italic 17px/1.55 "Newsreader", Georgia, serif; color: var(--muted); }
@@ -103,10 +105,15 @@
   .field input::placeholder { color: #A8A29C; opacity: 1; }
   :root[data-theme="dark"] .field input::placeholder { color: #6E6862; }
   @media (prefers-color-scheme: dark) { :root[data-theme="system"] .field input::placeholder { color: #6E6862; } }
-  .field input.bad { border-color: var(--acc); }
+  .field input.bad, input.bad { border-color: var(--acc); }
+  /* Site add: one stable control row; errors sit underneath without reflowing buttons. */
+  .site-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 0; margin: 0; }
+  .site-form-err { margin: 0; padding: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--acc); }
+  .site-form-err[hidden] { display: none; }
+  .site-form + .list-scroll { margin-top: -6px; }
   .field .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; padding: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
   .field .clear[hidden] { display: none; }
-  .notes { display: flex; flex-direction: column; gap: 4px; }
+  .notes { display: flex; flex-direction: column; gap: 4px; min-height: calc(12.5px * 1.45); }
   .check { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
   .check b { font-weight: 600; } .check.ok { color: var(--ok); } .check.bad { color: var(--acc); }
   .switch { position: relative; width: 44px; height: 26px; border: 0; padding: 3px; background: var(--hair); cursor: pointer; display: flex; justify-content: flex-start; align-items: center; border-radius: 13px; }
@@ -153,17 +160,21 @@
   .stepper { display: flex; align-items: center; border: 1px solid var(--hair); background: var(--surface); }
   .stepper button { width: 40px; height: 40px; border: 0; background: transparent; cursor: pointer; font: 400 16px/1 "IBM Plex Mono", monospace; }
   .stepper output { min-width: 64px; text-align: center; font: 500 13px/1 "IBM Plex Mono", monospace; }
-  .status { display: inline-flex; align-items: center; gap: 8px; }
+  .status { display: inline-flex; align-items: center; gap: 8px; min-height: calc(12.5px * 1.45); }
   .status i { display: block; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); }
   .status.ok i { background: var(--ok); }
   .status.bad { color: var(--acc); } .status.bad i { background: var(--acc); }
-  /* The table scrolls up and down inside this box, never sideways: columns fit the width, titles wrap, and on narrow
-     boxes Effort and Time are hidden. position: relative keeps absolutely placed children (.sr labels) inside the box,
-     or they would be placed against the page and stretch it. */
-  .table-box { position: relative; container-type: inline-size; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
-  /* Scroll still works; bars are hidden in the sidebar, content pane and Library table. */
-  aside.side, .pane, .table-box { scrollbar-width: none; -ms-overflow-style: none; }
-  aside.side::-webkit-scrollbar, .pane::-webkit-scrollbar, .table-box::-webkit-scrollbar { display: none; }
+  /* Shared scroll region for site lists and the Library table (toolbar/add form stays above). */
+  .list-scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  /* Table-only: columns fit the width; narrow boxes hide Effort and Time. .sr labels stay inside the box. */
+  .list-scroll.table-box { position: relative; container-type: inline-size; }
+  .list-scroll > .chips { padding-top: 0; }
+  /* Empty lists sit tight under the add form; full .empty padding is only outside scroll regions. */
+  .list-scroll > .empty { padding: 0; margin: 0; }
+  main.fill .list-scroll:has(> .empty) { flex: 0 1 auto; min-height: 0; }
+  /* Scroll still works; bars are hidden in the sidebar, content pane and list regions. */
+  aside.side, .pane, .list-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+  aside.side::-webkit-scrollbar, .pane::-webkit-scrollbar, .list-scroll::-webkit-scrollbar { display: none; }
   /* Only titles may break inside a word; other cells keep their words whole so the title column can't squeeze them. */
   table { width: 100%; border-collapse: collapse; overflow-wrap: normal; }
   th, .btn { white-space: nowrap; }
