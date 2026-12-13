@@ -93,6 +93,18 @@ describe("prompt", () => {
 });
 
 describe("settings", () => {
+  test("stale cloud mode on a BYOK build becomes byok and keeps the key", () => {
+    const prev = CONFIG.cloudEnabled;
+    CONFIG.cloudEnabled = false;
+    try {
+      const s = normalize({ mode: "cloud", apiKey: "sk-or-v1-testkey" });
+      expect(s.mode).toBe("byok");
+      expect(s.apiKey).toBe("sk-or-v1-testkey");
+    } finally {
+      CONFIG.cloudEnabled = prev;
+    }
+  });
+
   test("missing or invalid fields fall back to defaults", () => {
     const s = normalize({ effort: "turbo", density: 9, roles: { thesis: false }, neverSend: ["a.com", 3, ""], dailyLimitUsd: -1, theme: "neon" });
     expect(s.effort).toBe(DEFAULT_SETTINGS.effort);

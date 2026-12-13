@@ -52,6 +52,8 @@ export interface Settings {
   /** Sites answered for Automatic: true = allowed, false = not allowed. Keyed by host without www. */
   autoSites: Record<string, boolean>;
   apiKey: string;
+  /** Session token for Cinnabar Cloud (`feat/cinnabar-cloud`); unused while `CONFIG.cloudEnabled` is false. */
+  cloudToken: string;
   effort: Effort;
   /** Models you wrote in Settings › Connection › Models. Empty uses the example for your Effort level. */
   primaryModel: string;
