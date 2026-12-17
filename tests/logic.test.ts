@@ -5,7 +5,7 @@ import { SYSTEM_PROMPT, targetCount, userMessage } from "../src/shared/prompt";
 import { RESPONSE_SCHEMA } from "../src/shared/schema";
 import { DEFAULT_SETTINGS, normalize } from "../src/shared/settings";
 import { EFFORTS, type Line } from "../src/shared/types";
-import { canonicalUrl, hostMatches, sha256 } from "../src/shared/util";
+import { canonicalUrl, hostMatches, parseSiteInput, sha256 } from "../src/shared/util";
 import { extractJson, validate } from "../src/shared/validate";
 import { authUrl, pkcePair } from "../src/options/oauth";
 
@@ -47,6 +47,15 @@ describe("urls", () => {
     expect(hostMatches("mail.google.com", ["google.com"])).toBe(true);
     expect(hostMatches("notgoogle.com", ["google.com"])).toBe(false);
   });
+  test("parseSiteInput accepts domains and subdomains, rejects bare labels", () => {
+    expect(parseSiteInput("example.com")).toBe("example.com");
+    expect(parseSiteInput("https://WWW.News.Example.com/path")).toBe("news.example.com");
+    expect(parseSiteInput("hi.anyotherdomain")).toBe("hi.anyotherdomain");
+    expect(parseSiteInput("hi")).toBe(null);
+    expect(parseSiteInput("com")).toBe(null);
+    expect(parseSiteInput("")).toBe(null);
+    expect(parseSiteInput("bad..host.com")).toBe(null);
+  });
   test("sha256", async () => {
     expect(await sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
@@ -84,6 +93,18 @@ describe("prompt", () => {
 });
 
 describe("settings", () => {
+  test("stale cloud mode on a BYOK build becomes byok and keeps the key", () => {
+    const prev = CONFIG.cloudEnabled;
+    CONFIG.cloudEnabled = false;
+    try {
+      const s = normalize({ mode: "cloud", apiKey: "sk-or-v1-testkey" });
+      expect(s.mode).toBe("byok");
+      expect(s.apiKey).toBe("sk-or-v1-testkey");
+    } finally {
+      CONFIG.cloudEnabled = prev;
+    }
+  });
+
   test("missing or invalid fields fall back to defaults", () => {
     const s = normalize({ effort: "turbo", density: 9, roles: { thesis: false }, neverSend: ["a.com", 3, ""], dailyLimitUsd: -1, theme: "neon" });
     expect(s.effort).toBe(DEFAULT_SETTINGS.effort);

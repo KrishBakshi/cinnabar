@@ -2,6 +2,7 @@ import { decidePdf } from "../shared/classify";
 import { CONFIG } from "../shared/config";
 import { chunkLines, chunkUrl, plainText, type PdfItem } from "../shared/pdftext";
 import { PROMPT_VERSION, targetCount } from "../shared/prompt";
+import { connectionBlock, effectiveMode } from "../shared/connection";
 import { loadSettings } from "../shared/settings";
 import type { Effort, Result, Settings, ToPage, ToWorker } from "../shared/types";
 import { canonicalUrl, hostMatches, sha256 } from "../shared/util";
@@ -124,8 +125,9 @@ async function highlight(msg: Extract<ToWorker, { type: "highlight" }>, send: (m
   const url = canonicalUrl(msg.url);
   const fail = (code: Extract<ToPage, { type: "error" }>["code"], message: string) => send({ type: "error", code, message });
   if (hostMatches(new URL(url).hostname, blockedSites(s))) return fail("never_send", "This site is on your never-send list.");
-  if (s.mode === "cloud") return fail("no_key", "Cinnabar Cloud isn't available yet. Use your own OpenRouter key.");
-  if (!s.apiKey) return fail("no_key", "Connect Cinnabar to mark this page.");
+  const blocked = connectionBlock(s);
+  if (blocked) return fail(blocked.code, blocked.message);
+  const mode = effectiveMode(s);
 
   const effort = msg.effort ?? s.effort;
   const k = targetCount(msg.lines.filter((l) => !l.heading).length, s.density);
@@ -136,7 +138,7 @@ async function highlight(msg: Extract<ToWorker, { type: "highlight" }>, send: (m
 
   if (!msg.force) {
     const hit = await cacheGet(key, contentHash, PROMPT_VERSION, effort);
-    if (hit) return send({ type: "result", mode: s.mode, result: { picks: hit.picks, gist: hit.gist, model: hit.model, effort, usage: hit.usage, fromCache: true, ms: hit.ms } });
+    if (hit) return send({ type: "result", mode, result: { picks: hit.picks, gist: hit.gist, model: hit.model, effort, usage: hit.usage, fromCache: true, ms: hit.ms } });
   }
   if ((await spent()).today.cost >= s.dailyLimitUsd) return fail("over_budget", `Today's limit of $${s.dailyLimitUsd.toFixed(2)} is used up.`);
 
@@ -148,7 +150,7 @@ async function highlight(msg: Extract<ToWorker, { type: "highlight" }>, send: (m
   }
   send({ type: "status", text: "Reading the article" });
   try {
-    send({ type: "result", mode: s.mode, result: await job });
+    send({ type: "result", mode, result: await job });
   } catch (e) {
     const err = e instanceof CallError ? e : new CallError("network", String((e as Error)?.message ?? e));
     console.warn("Cinnabar: failed", { url, code: err.code, message: err.message });

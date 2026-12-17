@@ -8,6 +8,7 @@
  */
 import { AUTO_KINDS, decide } from "../shared/classify";
 import { CONFIG } from "../shared/config";
+import { connectionReady } from "../shared/connection";
 import { loadSettings } from "../shared/settings";
 import type { ToWorker } from "../shared/types";
 import { hostMatches, siteAnswer } from "../shared/util";
@@ -46,7 +47,7 @@ async function arm() {
   if (window.top !== window || window.__cinnabar || window.__cinnabarAutoArmed) return;
   window.__cinnabarAutoArmed = true;
   const s = await loadSettings();
-  if (s.when !== "auto" || s.mode !== "byok" || !s.apiKey) return; // not connected: stay quiet, ⌘⇧S explains
+  if (s.when !== "auto" || !connectionReady(s)) return; // not connected: stay quiet, ⌘⇧S explains
   if (hostMatches(location.hostname, [...s.neverSend, ...(s.blockCommon ? CONFIG.commonPrivate : [])])) return;
   const answer = siteAnswer(s.autoSites, location.hostname);
   if (answer === false) return;

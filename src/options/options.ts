@@ -11,7 +11,9 @@ import { loadSettings, saveSettings } from "../shared/settings";
 import { EFFORTS, ROLES, type Effort, type Role, type Settings, type Theme } from "../shared/types";
 import { connectOpenRouter } from "./oauth";
 import { keyLabel, keyText, MARK_KEYS, REMOVE_KEYS } from "../shared/keys";
-import { siteKey } from "../shared/util";
+import { parseSiteInput } from "../shared/util";
+
+const SITE_INPUT_ERR = "Enter a domain like example.com or news.example.com.";
 
 type Section = "general" | "connection" | "privacy" | "billing" | "library" | "about";
 const SECTIONS: { id: Section; name: string; title: string; sub: string; tabs: string[] }[] = [
@@ -23,6 +25,10 @@ const SECTIONS: { id: Section; name: string; title: string; sub: string; tabs: s
   { id: "about", name: "About", title: "About", sub: "Cinnabar marks the lines that matter.", tabs: [] },
 ];
 const NUMS = ["I", "II", "III", "IV", "V", "VI"];
+/** Data & privacy tabs whose site list uses the shared list-scroll layout (add form on top, list scrolls below). */
+const PRIVACY_NEVER_TAB = 1;
+const PRIVACY_AUTO_TAB = 3;
+const PRIVACY_LIST_TABS = [PRIVACY_NEVER_TAB, PRIVACY_AUTO_TAB] as const;
 const ROLE_INFO: Record<Role, [string, string]> = {
   thesis: ["Thesis", "A key claim that carries the argument"], evidence: ["Evidence", "A result that backs a claim"],
   reference: ["Reference", "A cited study, report or source"], definition: ["Definition", "A term the author relies on"],
@@ -48,8 +54,16 @@ const tabFor: Partial<Record<Section, number>> = {};
 let themeOpen = false;
 let keyStatus: { kind: "idle" | "checking" | "ok" | "bad"; text: string } = { kind: "idle", text: "" };
 let query = "";
-/** The Library row whose × was pressed: it asks before anything is removed. */
-let confirmForget: string | null = null;
+/** Shown under the Never send or Automatic site field after a rejected add. */
+let siteInputError: { field: "site" | "autosite"; message: string } | null = null;
+/** Library article whose × was pressed: a centred dialog asks before anything is removed. */
+let confirmForget: { key: string } | null = null;
+/** Clear all was pressed: same centred dialog pattern before the Library is wiped. */
+let confirmClearAll = false;
+/** Automatic × pressed: confirm before the site is dropped from autoSites. */
+let confirmUnsite: string | null = null;
+/** Used to restore pane and table scroll positions across re-renders within one section. */
+let renderedSection: Section | null = null;
 /** Name checks for the model fields: what was checked and what OpenRouter's list said. */
 const checks: Record<Slot, { name: string; result: Check | "checking" }> = { primary: { name: "", result: "empty" }, backup: { name: "", result: "empty" } };
 const checkTimers: Partial<Record<Slot, number>> = {};
@@ -79,6 +93,35 @@ async function update(patch: Partial<Settings>, rerender = true) {
 /** `stack`: a field with notes under it, top-aligned in a fixed-width column. */
 const row = (title: string, hint: string, ctl: string, id?: string, stack = false) =>
   `<div class="row${stack ? " top" : ""}"><div class="text">${id ? `<label for="${id}">${title}</label>` : `<span>${title}</span>`}${hint ? `<span class="small">${hint}</span>` : ""}</div><div class="ctl${stack ? " stack" : ""}">${ctl}</div></div>`;
+/** Copy shown only inside a scroll list when there are no rows yet (intro text stays above the add form). */
+const listEmpty = (text: string) => `<p class="empty">${text}</p>`;
+/** Fixed chrome above; this region scrolls (Library table, Never send, Automatic sites). */
+const listScroll = (inner: string, extraClass = "") =>
+  `<div class="list-scroll${extraClass ? ` ${extraClass}` : ""}">${inner}</div>`;
+
+const siteField = (id: "site" | "autosite", placeholder: string, label: string) => {
+  const bad = siteInputError?.field === id;
+  return `<input id="${id}" type="text" placeholder="${placeholder}" aria-label="${label}"${bad ? ` class="bad" aria-invalid="true" aria-describedby="${id}-err"` : ""}>`;
+};
+
+/** Site add row: controls stay on one line; validation text sits below so buttons do not jump. */
+const siteForm = (kind: "block" | "auto", row: string) => {
+  const id = kind === "block" ? "site" : "autosite";
+  const err = siteInputError?.field === id ? siteInputError.message : "";
+  return `<div class="site-form">
+    <form data-form="${kind}" class="site-form-row">${row}</form>
+    <p id="${id}-err" class="site-form-err" role="alert"${err ? "" : " hidden"}>${err ? esc(err) : ""}</p>
+  </div>`;
+};
+
+/** Whether the main column locks height and only .list-scroll moves (not the whole settings page). */
+function fillLayout(): { main: boolean; scrollSel: string | null } {
+  const privacyTab = tabFor.privacy ?? 0;
+  if (section === "library" || (section === "privacy" && PRIVACY_LIST_TABS.includes(privacyTab as (typeof PRIVACY_LIST_TABS)[number]))) {
+    return { main: true, scrollSel: ".list-scroll" };
+  }
+  return { main: false, scrollSel: null };
+}
 const toggle = (key: string, on: boolean, label: string, disabled = false) =>
   `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${key}"${disabled ? " disabled" : ""}></button>`;
 const keys = (ks: string[]) => `<span role="img" aria-label="${keyLabel(ks)}" style="display:inline-flex;gap:6px">${ks.map((k) => `<kbd aria-hidden="true">${k}</kbd>`).join("")}</span>`;
@@ -99,11 +142,12 @@ async function sidebar(): Promise<string> {
       <p class="small">v${chrome.runtime.getManifest().version} · saves as you go</p></div></aside>`;
 }
 
-function tabs(sec: Section, names: string[], panels: string[]): string {
+function tabs(sec: Section, names: string[], panels: string[], fillTabs?: readonly number[]): string {
   const cur = tabFor[sec] ?? 0;
-  return `<div style="display:flex;flex-direction:column;gap:16px"><div role="tablist" aria-label="Sections">${names.map((n, i) =>
+  const stackFill = fillTabs?.includes(cur) ?? false;
+  return `<div class="tab-stack${stackFill ? " tab-stack-fill" : ""}" style="display:flex;flex-direction:column;gap:16px"><div role="tablist" aria-label="Sections">${names.map((n, i) =>
     `<button type="button" role="tab" id="tab-${i}" aria-controls="panel-${i}" aria-selected="${i === cur}" data-tab="${i}">${n}</button>`).join("")}</div>
-    <div role="tabpanel" id="panel-${cur}" aria-labelledby="tab-${cur}">${panels[cur] ?? ""}</div></div>`;
+    <div role="tabpanel" id="panel-${cur}" class="${stackFill ? "tabpanel-fill" : ""}" aria-labelledby="tab-${cur}">${panels[cur] ?? ""}</div></div>`;
 }
 
 // ---- sections ----------------------------------------------------------------------------------------------------
@@ -128,8 +172,9 @@ function connection(): string {
     `<button type="button" class="card" aria-current="${current}"${disabled ? " disabled" : ""}>
       <span class="top"><span class="grow"><span style="display:inline-flex;align-items:center;gap:10px"><span style="display:inline-flex;color:${current ? "var(--acc)" : "var(--muted)"}">${svg(icon, 18)}</span>
       <span class="serif" style="font-size:17px">${title}</span></span><span class="badge">${badge}</span><span class="small">${desc}</span></span><span class="dot"></span></span></button>`;
-  const modes = `<div class="cards">${modeCard("Cinnabar Cloud", "Coming soon", "We run the models for you. Sign in, nothing to set up.", false, ICON.cloud, true)}
-    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key never leaves this browser.", true, ICON.key, false)}</div>`;
+  const cloudOff = !CONFIG.cloudEnabled;
+  const modes = `<div class="cards">${modeCard("Cinnabar Cloud", cloudOff ? "Coming soon" : "Cloud", "We run the models for you. Sign in, nothing to set up.", s.mode === "cloud", ICON.cloud, cloudOff)}
+    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key never leaves this browser.", s.mode === "byok", ICON.key, false)}</div>`;
   const st = keyStatus.kind === "idle"
     ? (s.apiKey ? `<span class="status"><i></i>Key saved · not checked yet</span>` : `<span class="status"><i></i>No key yet</span>`)
     : `<span class="status ${keyStatus.kind === "ok" ? "ok" : keyStatus.kind === "bad" ? "bad" : ""}"><i></i>${esc(keyStatus.text)}</span>`;
@@ -225,26 +270,25 @@ function privacy(): string {
     + row("Where it goes", "Your own key: OpenRouter and the model provider behind the Effort level you chose.", "")
     + row("Saved articles", "Your Library is stored only in this browser.", `<a class="btn quiet" href="#library">Library</a>`)
     + row("Share corrections", "When you hide or fix a highlight, send it anonymously to improve the presets.", toggle("shareCorrections", s.shareCorrections, "Share corrections"));
-  const chips = s.neverSend.map((h) => `<span class="chip">${esc(h)}<button type="button" aria-label="Remove ${esc(h)}" data-unblock="${esc(h)}">${svg(ICON.x, 14)}</button></span>`).join("");
+  const neverHosts = [...s.neverSend].sort((a, b) => a.localeCompare(b));
+  const neverChips = neverHosts.map((h) => `<span class="chip">${esc(h)}<button type="button" aria-label="Remove ${esc(h)}" data-unblock="${esc(h)}">${svg(ICON.x, 14)}</button></span>`).join("");
+  const neverList = neverHosts.length ? `<div class="chips">${neverChips}</div>` : listEmpty("No sites yet.");
   const never = `<p class="small" style="padding-top:4px">Pages on these sites are never sent anywhere, by hand or automatically. Subdomains are included.</p>
-    <div class="chips">${chips || '<span class="small">No sites yet.</span>'}</div>
-    <form data-form="block" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 8px">
-      <input id="site" type="text" placeholder="Add a site, e.g. mybank.com" aria-label="Add a site"><button class="btn" type="submit">Add</button>
-      <span class="small">or use “Don’t show on this site” in the note</span></form>`;
+    ${siteForm("block", `${siteField("site", "Add a site, e.g. mybank.com", "Add a site")}<button class="btn" type="submit">Add</button><span class="small">or use “Don’t show on this site” in the note</span>`)}
+    ${listScroll(neverList)}`;
   const prot = row("Block common private sites", `Email, messaging, documents and payments: ${CONFIG.commonPrivate.slice(0, 4).join(", ")} and more.`, toggle("blockCommon", s.blockCommon, "Block common private sites"))
     + row("Run in incognito windows", "Off unless you allow it in Chrome’s extension settings.", `<button type="button" class="btn quiet" data-act="ext-page">Chrome settings ${svg(ICON.out, 14)}</button>`);
   const sites = Object.entries(s.autoSites).sort(([a], [b]) => a.localeCompare(b));
+  const siteRows = sites.map(([h, ok]) => row(esc(h), "", `<span class="badge${ok ? " ok" : ""}">${ok ? "Allowed" : "Not allowed"}</span>
+      <button type="button" class="btn quiet" aria-label="Remove ${esc(h)}" data-unsite="${esc(h)}">${svg(ICON.x, 14)}</button>`)).join("")
+      || listEmpty("No sites yet. Cinnabar will ask the first time it can highlight one.");
   const auto = row("Highlight automatically", `Cinnabar highlights articles, papers and reports by itself when it’s sure they’re worth reading. Everything else waits for ${keyText(MARK_KEYS())}.`,
       toggle("auto", s.when === "auto", "Highlight automatically"))
     + `<h2 class="label" style="padding-top:20px">Sites allowed for automatic</h2>
-    <p class="small" style="padding:4px 0 8px">The list grows as you read: the first time Cinnabar would highlight a new site by itself, it asks once, and your answer lands here. Sites on Never send are never read.</p>
-    ${sites.map(([h, ok]) => row(esc(h), "", `<span class="badge${ok ? " ok" : ""}">${ok ? "Allowed" : "Not allowed"}</span>
-      <button type="button" class="btn quiet" aria-label="Remove ${esc(h)}" data-unsite="${esc(h)}">${svg(ICON.x, 14)}</button>`)).join("")
-      || '<p class="small" style="padding:8px 0">No sites yet. Cinnabar will ask the first time it can highlight one.</p>'}
-    <form data-form="auto" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0 8px">
-      <input id="autosite" type="text" placeholder="Add a site, e.g. aeon.co" aria-label="Add a site for Automatic">
-      <button class="btn" type="submit" data-allow="1">Allow</button><button class="btn" type="submit" data-allow="0">Don’t allow</button></form>`;
-  return tabs("privacy", SECTIONS[2]!.tabs, [sent, never, prot, auto]);
+    <p class="small" style="padding:4px 0 0">The list grows as you read: the first time Cinnabar would highlight a new site by itself, it asks once, and your answer lands here. Sites on Never send are never read.</p>
+    ${siteForm("auto", `${siteField("autosite", "Add a site, e.g. aeon.co", "Add a site for Automatic")}<button class="btn" type="submit" data-allow="1">Allow</button><button class="btn" type="submit" data-allow="0">Don’t allow</button>`)}
+    ${listScroll(siteRows)}`;
+  return tabs("privacy", SECTIONS[2]!.tabs, [sent, never, prot, auto], PRIVACY_LIST_TABS);
 }
 
 async function billing(): Promise<string> {
@@ -261,6 +305,13 @@ async function billing(): Promise<string> {
   return tabs("billing", SECTIONS[3]!.tabs, [spending, limit]);
 }
 
+/** Title link in the Library table: the outbound icon sits on the last line with the text (see `.tail` in options.html). */
+function titleWithIcon(title: string): string {
+  const t = title.trim();
+  const cut = Math.max(t.search(/\S+$/), t.length - 12, 0);
+  return `${esc(t.slice(0, cut))}<span class="tail">${esc(t.slice(cut))}<span class="out">${svg(ICON.out, 14)}</span></span>`;
+}
+
 async function libraryView(): Promise<string> {
   const rows = await library();
   const bytes = await bytesInUse();
@@ -270,23 +321,58 @@ async function libraryView(): Promise<string> {
     const d = Math.floor((Date.now() - t) / 86400000);
     return d === 0 ? "Today" : d === 1 ? "Yesterday" : new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   };
-  const pips = (r: LibraryRow) => ROLES.filter((x) => r.counts[x]).map((x) => `<span class="pip" title="${ROLE_INFO[x][0]}"><i style="background:var(--m-${x})"></i>${r.counts[x]}</span>`).join("");
   const host = (u: string) => { try { return new URL(u).hostname; } catch { return u; } };
-  const body = shown.map((r) => `<tr><td><a class="title" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(host(r.url))}">${esc(r.title)}<span class="muted" style="display:inline-flex">${svg(ICON.out, 14)}</span></a></td>
-      <td><span class="pips"><b style="font-weight:500">${r.total}</b>${pips(r)}</span></td><td>${EFFORT_PLANS[r.effort].label}</td>
-      <td class="mono">${(r.ms / 1000).toFixed(1)} s</td><td class="small">${when(r.created)}</td><td class="mono" style="text-align:right">${money(r.cost)}</td>
-      <td style="text-align:right">${confirmForget === r.key
-        ? `<span class="ask" role="group" aria-label="Remove ${esc(r.title)} from the Library?"><span class="small">Remove?</span>
-          <button type="button" class="btn danger" data-forget-yes="${esc(r.key)}">Remove</button>
-          <button type="button" id="forget-no" class="btn" data-forget-no>Cancel</button></span>`
-        : `<button type="button" class="btn quiet" aria-label="Remove ${esc(r.title)}" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button>`}</td></tr>`).join("");
+  const body = shown.map((r) => `<tr><td><a class="title" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(host(r.url))}">${titleWithIcon(r.title)}</a></td>
+      <td class="mono">${r.total}</td><td class="opt">${EFFORT_PLANS[r.effort].label}</td>
+      <td class="mono opt">${(r.ms / 1000).toFixed(1)} s</td><td class="small opt2">${when(r.created)}</td><td class="mono" style="text-align:right">${money(r.cost)}</td>
+      <td style="text-align:right"><button type="button" class="btn quiet" aria-label="Remove from library" data-forget="${esc(r.key)}">${svg(ICON.x, 14)}</button></td></tr>`).join("");
   return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
       <input id="q" type="search" placeholder="Search titles and addresses" aria-label="Search the library" value="${esc(query)}">
       <span style="flex:1"></span><span class="small mono">${rows.length} article${rows.length === 1 ? "" : "s"} · ${Math.round(bytes / 1024)} KB · kept ${CONFIG.cacheMaxAgeDays} days</span>
       <button type="button" class="btn" data-act="export"${rows.length ? "" : " disabled"}>Export Markdown</button>
-      <button type="button" class="btn" data-act="clear"${rows.length ? "" : " disabled"}>Clear all</button></div>
-    ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th scope="col">Article</th><th scope="col">Highlights</th><th scope="col">Effort</th><th scope="col">Time</th><th scope="col">When</th><th scope="col" style="text-align:right">Cost</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${body}</tbody></table></div>`
-      : `<p class="empty">Nothing here yet. Press ${keyText(MARK_KEYS())} on an article and it will appear here.</p>`}`;
+      <button type="button" class="btn quiet danger-text" data-act="clear"${rows.length ? "" : " disabled"}>Clear all</button></div>
+    ${listScroll(rows.length
+      ? `<table><thead><tr><th scope="col">Article</th><th scope="col">Highlights</th><th scope="col" class="opt">Effort</th><th scope="col" class="opt">Time</th><th scope="col" class="opt2">When</th><th scope="col" style="text-align:right">Cost</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${body}</tbody></table>`
+      : listEmpty(`Nothing here yet. Press ${keyText(MARK_KEYS())} on an article and it will appear here.`), "table-box")}`;
+}
+
+/** Centred confirms for destructive settings actions. Backdrop, Esc or Cancel backs out; focus starts on Cancel. */
+function confirmDialog(): string {
+  if (confirmForget) {
+    return `<div class="dialog-back" role="presentation">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-confirm-title" aria-describedby="library-confirm-text">
+      <h2 id="library-confirm-title" class="dialog-title">Are you sure you want to remove this read?</h2>
+      <p id="library-confirm-text" class="dialog-text">Reopening it will need a new read.</p>
+      <div class="dialog-actions">
+        <button type="button" id="library-confirm-no" class="btn" data-forget-no>Cancel</button>
+        <button type="button" class="btn danger" data-forget-yes="${esc(confirmForget.key)}">Remove</button>
+      </div>
+    </div>
+  </div>`;
+  }
+  if (confirmClearAll) {
+    return `<div class="dialog-back" role="presentation">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-confirm-title" aria-describedby="library-confirm-text">
+      <h2 id="library-confirm-title" class="dialog-title">Are you sure you want to clear the library?</h2>
+      <p id="library-confirm-text" class="dialog-text">Every saved read will be removed from this browser.</p>
+      <div class="dialog-actions">
+        <button type="button" id="library-confirm-no" class="btn" data-clear-all-no>Cancel</button>
+        <button type="button" class="btn danger" data-clear-all-yes>Clear all</button>
+      </div>
+    </div>
+  </div>`;
+  }
+  if (!confirmUnsite) return "";
+  return `<div class="dialog-back" role="presentation">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="library-confirm-title" aria-describedby="library-confirm-text">
+      <h2 id="library-confirm-title" class="dialog-title">Are you sure you want to remove this site?</h2>
+      <p id="library-confirm-text" class="dialog-text">Cinnabar may ask again before reading here automatically.</p>
+      <div class="dialog-actions">
+        <button type="button" id="library-confirm-no" class="btn" data-unsite-no>Cancel</button>
+        <button type="button" class="btn danger" data-unsite-yes="${esc(confirmUnsite)}">Remove</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function about(): string {
@@ -297,11 +383,20 @@ function about(): string {
 
 async function render() {
   const meta = SECTIONS.find((x) => x.id === section)!;
+  document.title = `${meta.title} · Cinnabar settings`;
   const content = section === "general" ? general() : section === "connection" ? connection() : section === "privacy" ? privacy()
     : section === "billing" ? await billing() : section === "library" ? await libraryView() : about();
   const focusId = (document.activeElement as HTMLElement | null)?.id;
-  app.innerHTML = `${await sidebar()}<main><header><div style="display:flex;align-items:baseline"><h1>${meta.title}</h1><span id="saved" class="saved" role="status">✓ Saved</span></div><p class="sub">${meta.sub}</p></header>${content}</main>`;
-  if (focusId) (document.getElementById(focusId) as HTMLElement | null)?.focus();
+  const openingConfirm = (confirmForget || confirmClearAll || confirmUnsite) && !document.getElementById("library-confirm-no");
+  // List sections scroll inside .list-scroll only; rebuilding #app would jump scroll, so restore it within a section.
+  const { main: mainFill, scrollSel } = fillLayout();
+  const keep = section === renderedSection
+    ? [".pane", ...(scrollSel ? [scrollSel] : [])].map((sel) => [sel, document.querySelector(sel)?.scrollTop ?? 0] as const) : [];
+  app.innerHTML = `${await sidebar()}<div class="pane"><main${mainFill ? ' class="fill"' : ""}><header><div style="display:flex;align-items:baseline"><h1>${meta.title}</h1><span id="saved" class="saved" role="status">✓ Saved</span></div><p class="sub">${meta.sub}</p></header>${content}</main></div>${confirmDialog()}`;
+  for (const [sel, top] of keep) { const el = document.querySelector(sel); if (el) el.scrollTop = top; }
+  renderedSection = section;
+  if (openingConfirm) document.getElementById("library-confirm-no")?.focus();
+  else if (focusId) (document.getElementById(focusId) as HTMLElement | null)?.focus();
   for (const slot of ["primary", "backup"] as const) {
     if (document.getElementById(slot) && s[FIELD[slot]] && checks[slot].name !== s[FIELD[slot]]) void runCheck(slot);
   }
@@ -311,13 +406,19 @@ async function render() {
 
 app.addEventListener("click", async (e) => {
   const t = e.target as HTMLElement;
-  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-step],[data-forget],[data-forget-yes],[data-forget-no],[data-clear]");
-  // A click anywhere but Remove (or another row's ×) cancels a pending removal.
-  if (confirmForget && el?.dataset.forgetYes === undefined && el?.dataset.forget === undefined) {
-    const key = confirmForget; confirmForget = null; await render();
-    if (el?.dataset.forgetNo !== undefined) return document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus();
-    if (!el) return;
+  // Backdrop only: clicks inside the dialog panel must not dismiss via the back layer.
+  if ((confirmForget || confirmClearAll || confirmUnsite) && t.classList.contains("dialog-back")) {
+    const key = confirmForget?.key;
+    const wasClear = confirmClearAll;
+    const host = confirmUnsite;
+    confirmForget = null; confirmClearAll = false; confirmUnsite = null;
+    await render();
+    if (key) return document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus();
+    if (wasClear) return document.querySelector<HTMLElement>('[data-act="clear"]')?.focus();
+    if (host) return document.querySelector<HTMLElement>(`[data-unsite="${CSS.escape(host)}"]`)?.focus();
+    return;
   }
+  const el = t.closest<HTMLElement>("[data-act],[data-toggle],[data-tab],[data-effort],[data-theme-pick],[data-unblock],[data-unsite],[data-unsite-yes],[data-unsite-no],[data-step],[data-forget],[data-forget-yes],[data-forget-no],[data-clear-all-yes],[data-clear-all-no],[data-clear]");
   if (!el) { if (themeOpen && !t.closest(".theme")) { themeOpen = false; await render(); } return; }
   const d = el.dataset;
   if (d.tab !== undefined) { tabFor[section] = Number(d.tab); return render(); }
@@ -336,9 +437,38 @@ app.addEventListener("click", async (e) => {
   }
   if (d.themePick) { themeOpen = false; return update({ theme: d.themePick as Theme }); }
   if (d.unblock) return update({ neverSend: s.neverSend.filter((h) => h !== d.unblock) });
-  if (d.unsite) { const { [d.unsite]: _gone, ...rest } = s.autoSites; return update({ autoSites: rest }); }
+  if (d.unsiteNo !== undefined) {
+    const host = confirmUnsite; confirmUnsite = null; await render();
+    return host ? document.querySelector<HTMLElement>(`[data-unsite="${CSS.escape(host)}"]`)?.focus() : undefined;
+  }
+  if (d.unsiteYes) {
+    const host = d.unsiteYes;
+    confirmUnsite = null;
+    const { [host]: _gone, ...rest } = s.autoSites;
+    return update({ autoSites: rest });
+  }
+  if (d.unsite) {
+    confirmForget = null; confirmClearAll = false;
+    confirmUnsite = d.unsite;
+    return render();
+  }
   if (d.step) return update({ dailyLimitUsd: Math.max(0, Math.round((s.dailyLimitUsd + Number(d.step)) * 100) / 100) });
-  if (d.forget) { confirmForget = d.forget; await render(); return document.getElementById("forget-no")?.focus(); }
+  if (d.forgetNo !== undefined) {
+    const key = confirmForget?.key; confirmForget = null; await render();
+    return key ? document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus() : undefined;
+  }
+  if (d.clearAllNo !== undefined) {
+    confirmClearAll = false; await render();
+    return document.querySelector<HTMLElement>('[data-act="clear"]')?.focus();
+  }
+  if (d.clearAllYes !== undefined) {
+    confirmClearAll = false; await cacheClear(); return render();
+  }
+  if (d.forget) {
+    confirmClearAll = false; confirmUnsite = null;
+    confirmForget = { key: d.forget };
+    return render();
+  }
   if (d.forgetYes) { confirmForget = null; await cacheRemove(d.forgetYes); return render(); }
   switch (d.act) {
     case "theme": themeOpen = !themeOpen; return render();
@@ -358,7 +488,7 @@ app.addEventListener("click", async (e) => {
         await update({ apiKey: await connectOpenRouter() }, false);
         return check();
       } catch (err) { keyStatus = { kind: "bad", text: (err as Error).message }; return render(); }
-    case "clear": if (confirm("Remove every saved article from this browser?")) { await cacheClear(); return render(); } return;
+    case "clear": confirmForget = null; confirmUnsite = null; confirmClearAll = true; return render();
     case "export": return exportMarkdown();
   }
 });
@@ -367,6 +497,15 @@ app.addEventListener("input", async (e) => {
   const t = e.target as HTMLInputElement;
   if (t.id === "density") return update({ density: Number(t.value) as 1 | 2 | 3 });
   if (t.id === "q") { query = t.value; await render(); }
+  if ((t.id === "site" || t.id === "autosite") && siteInputError?.field === t.id) {
+    // Clear the error in place: a re-render would replace the input and drop what the user is typing.
+    siteInputError = null;
+    t.classList.remove("bad");
+    t.removeAttribute("aria-invalid");
+    t.removeAttribute("aria-describedby");
+    const err = document.getElementById(`${t.id}-err`);
+    if (err) { err.textContent = ""; err.hidden = true; }
+  }
   if (t.id === "primary" || t.id === "backup") {
     const slot = t.id;
     await update({ [FIELD[slot]]: t.value } as Partial<Settings>, false);
@@ -374,19 +513,34 @@ app.addEventListener("input", async (e) => {
   }
 });
 
-const hostOf = (v: string) => siteKey(v.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, ""));
-
 app.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target as HTMLFormElement;
   if (form.dataset.form === "auto") {
-    const host = hostOf((document.getElementById("autosite") as HTMLInputElement | null)?.value ?? "");
+    const input = document.getElementById("autosite") as HTMLInputElement | null;
+    const host = parseSiteInput(input?.value ?? "");
     const allow = ((e as SubmitEvent).submitter as HTMLElement | null)?.dataset.allow !== "0";
-    if (host) await update({ autoSites: { ...s.autoSites, [host]: allow } });
+    if (!host) {
+      siteInputError = { field: "autosite", message: SITE_INPUT_ERR };
+      await render();
+      return input?.focus();
+    }
+    siteInputError = null;
+    if (input) input.value = "";
+    await update({ autoSites: { ...s.autoSites, [host]: allow } });
     return;
   }
-  const host = hostOf((document.getElementById("site") as HTMLInputElement | null)?.value ?? "");
-  if (host && !s.neverSend.includes(host)) await update({ neverSend: [...s.neverSend, host] });
+  if (form.dataset.form !== "block") return;
+  const input = document.getElementById("site") as HTMLInputElement | null;
+  const host = parseSiteInput(input?.value ?? "");
+  if (!host) {
+    siteInputError = { field: "site", message: SITE_INPUT_ERR };
+    await render();
+    return input?.focus();
+  }
+  siteInputError = null;
+  if (input) input.value = "";
+  if (!s.neverSend.includes(host)) await update({ neverSend: [...s.neverSend, host] });
 });
 
 async function check() {
@@ -413,10 +567,23 @@ function readHash() {
   section = SECTIONS.some((x) => x.id === h) ? h : "general";
 }
 
-window.addEventListener("hashchange", () => { readHash(); themeOpen = false; confirmForget = null; void render(); });
+window.addEventListener("hashchange", () => {
+  readHash(); themeOpen = false; confirmForget = null; confirmClearAll = false; confirmUnsite = null; void render();
+});
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && themeOpen) { themeOpen = false; void render(); }
-  if (e.key === "Escape" && confirmForget) { const key = confirmForget; confirmForget = null; void render().then(() => document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus()); }
+  if (e.key === "Escape" && confirmForget) {
+    const key = confirmForget.key; confirmForget = null;
+    void render().then(() => document.querySelector<HTMLElement>(`[data-forget="${CSS.escape(key)}"]`)?.focus());
+  }
+  if (e.key === "Escape" && confirmClearAll) {
+    confirmClearAll = false;
+    void render().then(() => document.querySelector<HTMLElement>('[data-act="clear"]')?.focus());
+  }
+  if (e.key === "Escape" && confirmUnsite) {
+    const host = confirmUnsite; confirmUnsite = null;
+    void render().then(() => document.querySelector<HTMLElement>(`[data-unsite="${CSS.escape(host)}"]`)?.focus());
+  }
 });
 app.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.target as HTMLElement).id === "key") (app.querySelector('[data-act="save-key"]') as HTMLElement | null)?.click();

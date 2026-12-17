@@ -41,8 +41,11 @@
   .small { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: 0; }
   .label { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; margin: 0; }
 
-  .app { display: flex; flex-wrap: wrap; min-height: 100vh; }
-  aside.side { flex: 1 1 224px; max-width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 28px 16px 24px; background: var(--sunken); border-right: 1px solid var(--hair); }
+  /* The window never scrolls. The sidebar stays put; the right pane (.pane) scrolls on its own, and in the Library
+     only the table's rows scroll. Below 800px the sidebar sits on top and the page scrolls as one. */
+  html, body { height: 100%; overflow: hidden; }
+  .app { display: flex; height: 100vh; height: 100dvh; }
+  aside.side { flex: 1 1 224px; min-width: 224px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 28px 16px 24px; background: var(--sunken); border-right: 1px solid var(--hair); }
   .brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 28px 8px; }
   .brand b { font: 500 24px/1.2 "Newsreader", Georgia, serif; letter-spacing: -.005em; }
   .brand i { display: block; width: 7px; height: 7px; border-radius: 1.5px; background: var(--acc); }
@@ -63,13 +66,31 @@
   .bar { height: 6px; background: var(--hair); }
   .bar > span { display: block; height: 6px; background: var(--acc); }
 
-  main { flex: 999 1 560px; min-width: 0; max-width: 1080px; padding: 44px clamp(24px, 6vw, 72px) 40px; display: flex; flex-direction: column; gap: 28px; }
+  /* As before: the pane stops at 1080px and any wider window widens the sidebar. */
+  .pane { flex: 999 1 560px; max-width: 1080px; min-width: 0; overflow-x: hidden; overflow-y: auto; }
+  /* overflow-wrap keeps long names (sites, titles, models) inside the column instead of widening the page. */
+  main { min-height: 100%; min-width: 0; max-width: 1080px; padding: 44px clamp(24px, 6vw, 72px) 40px; display: flex; flex-direction: column; gap: 28px; overflow-wrap: anywhere; }
+  main > * { min-width: 0; max-width: 100%; }
+  /* List screens: the pane doesn't scroll; intro and add forms stay put and .list-scroll takes the rest. */
+  .pane:has(main.fill) { overflow-y: hidden; }
+  main.fill { height: 100%; }
+  main.fill > .tab-stack-fill { flex: 1 1 0; min-height: 0; }
+  .tab-stack-fill .tabpanel-fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+  main.fill .list-scroll { flex: 1 1 0; min-height: 160px; }
+  @media (max-width: 799px) {
+    html, body { height: auto; overflow: visible; }
+    .app { flex-direction: column; height: auto; }
+    aside.side { flex: none; overflow: visible; border-right: 0; border-bottom: 1px solid var(--hair); }
+    .pane, .pane:has(main.fill) { overflow: visible; }
+    main.fill { height: auto; }
+    main.fill .list-scroll { flex: none; max-height: 70vh; }
+  }
   main h1 { margin: 0; font: 400 40px/1.12 "Newsreader", Georgia, serif; letter-spacing: -.01em; }
   main .sub { margin: 8px 0 0; font: italic 17px/1.55 "Newsreader", Georgia, serif; color: var(--muted); }
   .saved { color: var(--ok); font-size: 12.5px; margin-left: 12px; opacity: 0; transition: opacity .2s; }
   .saved.on { opacity: 1; }
   [role="tablist"] { display: flex; gap: 28px; border-bottom: 1px solid var(--hair); }
-  [role="tab"] { min-height: 44px; padding: 0 2px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer; color: var(--muted); font-weight: 500; font-size: 14.5px; }
+  [role="tab"] { overflow-wrap: normal; min-height: 44px; padding: 0 2px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer; color: var(--muted); font-weight: 500; font-size: 14.5px; }
   [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--acc); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding: 16px 0; border-bottom: 1px solid var(--hair); }
   .row:last-child { border-bottom: 0; }
@@ -84,10 +105,15 @@
   .field input::placeholder { color: #A8A29C; opacity: 1; }
   :root[data-theme="dark"] .field input::placeholder { color: #6E6862; }
   @media (prefers-color-scheme: dark) { :root[data-theme="system"] .field input::placeholder { color: #6E6862; } }
-  .field input.bad { border-color: var(--acc); }
+  .field input.bad, input.bad { border-color: var(--acc); }
+  /* Site add: one stable control row; errors sit underneath without reflowing buttons. */
+  .site-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 0; margin: 0; }
+  .site-form-err { margin: 0; padding: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--acc); }
+  .site-form-err[hidden] { display: none; }
+  .site-form + .list-scroll { margin-top: -6px; }
   .field .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; padding: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
   .field .clear[hidden] { display: none; }
-  .notes { display: flex; flex-direction: column; gap: 4px; }
+  .notes { display: flex; flex-direction: column; gap: 4px; min-height: calc(12.5px * 1.45); }
   .check { display: inline-flex; align-items: baseline; gap: 6px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
   .check b { font-weight: 600; } .check.ok { color: var(--ok); } .check.bad { color: var(--acc); }
   .switch { position: relative; width: 44px; height: 26px; border: 0; padding: 3px; background: var(--hair); cursor: pointer; display: flex; justify-content: flex-start; align-items: center; border-radius: 13px; }
@@ -98,10 +124,20 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--hair); background: var(--surface); cursor: pointer; font-weight: 500; font-size: 13.5px; text-decoration: none; color: var(--ink); }
   .btn.primary { background: var(--acc); border-color: var(--acc); color: var(--on); }
   .btn.quiet { border: 0; background: transparent; padding: 0 4px; color: var(--acc); }
+  .btn.danger-text { color: var(--acc); font-weight: 600; }
   .btn:disabled { opacity: .5; cursor: not-allowed; }
   .btn.danger { background: var(--acc); border-color: var(--acc); color: var(--on); }
-  .ask { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-  .ask .btn { min-height: 32px; padding: 0 12px; }
+  /* Centred confirm (Library ×). Square corners; dimmed page behind. */
+  .dialog-back { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(28, 25, 23, .36); }
+  :root[data-theme="dark"] .dialog-back { background: rgba(0, 0, 0, .55); }
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="system"] .dialog-back { background: rgba(0, 0, 0, .55); }
+  }
+  .dialog { width: min(400px, 100%); padding: 28px 28px 24px; background: var(--surface); border: 1px solid var(--hair); box-shadow: 0 16px 48px rgba(0, 0, 0, .14); }
+  .dialog .kicker { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  .dialog-title { margin: 0 0 10px; font: 500 24px/1.25 "Newsreader", Georgia, serif; letter-spacing: -.01em; }
+  .dialog-text { margin: 0 0 24px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+  .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
   input[type=text], input[type=password], input[type=search] { min-height: 40px; padding: 0 12px; border: 1px solid var(--hair); background: var(--surface); width: 280px; max-width: 100%; }
   input[type=range] { accent-color: var(--acc); width: 240px; }
   .cards { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 0; }
@@ -117,25 +153,49 @@
   .badge.ok { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
   kbd { display: inline-block; padding: 4px 9px; border: 1px solid var(--hair); border-bottom-width: 2px; background: var(--sunken); font: 500 12px/1.2 "IBM Plex Mono", ui-monospace, monospace; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--sunken); font-size: 12.5px; }
+  .chip { max-width: 100%; display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--sunken); font-size: 12.5px; }
   .chip button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 13px; background: transparent; cursor: pointer; color: var(--muted); }
   .note-box { display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; background: var(--sunken); }
   .hero { display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; border: 1px solid var(--hair); }
   .stepper { display: flex; align-items: center; border: 1px solid var(--hair); background: var(--surface); }
   .stepper button { width: 40px; height: 40px; border: 0; background: transparent; cursor: pointer; font: 400 16px/1 "IBM Plex Mono", monospace; }
   .stepper output { min-width: 64px; text-align: center; font: 500 13px/1 "IBM Plex Mono", monospace; }
-  .status { display: inline-flex; align-items: center; gap: 8px; }
+  .status { display: inline-flex; align-items: center; gap: 8px; min-height: calc(12.5px * 1.45); }
   .status i { display: block; width: 8px; height: 8px; border-radius: 4px; background: var(--muted); }
   .status.ok i { background: var(--ok); }
   .status.bad { color: var(--acc); } .status.bad i { background: var(--acc); }
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--rule); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  /* Shared scroll region for site lists and the Library table (toolbar/add form stays above). */
+  .list-scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  /* Table-only: columns fit the width; narrow boxes hide Effort and Time. .sr labels stay inside the box. */
+  .list-scroll.table-box { position: relative; container-type: inline-size; }
+  .list-scroll > .chips { padding-top: 0; }
+  /* Empty lists sit tight under the add form; full .empty padding is only outside scroll regions. */
+  .list-scroll > .empty { padding: 0; margin: 0; }
+  main.fill .list-scroll:has(> .empty) { flex: 0 1 auto; min-height: 0; }
+  /* Scroll still works; bars are hidden in the sidebar, content pane and list regions. */
+  aside.side, .pane, .list-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+  aside.side::-webkit-scrollbar, .pane::-webkit-scrollbar, .list-scroll::-webkit-scrollbar { display: none; }
+  /* Only titles may break inside a word; other cells keep their words whole so the title column can't squeeze them. */
+  table { width: 100%; border-collapse: collapse; overflow-wrap: normal; }
+  th, .btn { white-space: nowrap; }
+  th:first-child, td:first-child { width: 100%; }
+  td.mono, td.small { white-space: nowrap; }
+  @container (max-width: 560px) { .opt { display: none; } th, td { padding-right: 10px; } }
+  @container (max-width: 400px) { .opt2 { display: none; } }
+  /* Headers stay in view while the rows scroll. A shadow, not a border: collapsed borders don't stick. */
+  th { position: sticky; top: 0; z-index: 1; background: var(--page); box-shadow: inset 0 -1px 0 var(--rule);
+       text-align: left; padding: 10px 16px 10px 0; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
   td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--hair); vertical-align: middle; }
-  td a.title { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; font: 400 17px/1.35 "Newsreader", Georgia, serif; }
+  /* Inline, not flex: the icon follows the title's last word on whatever line it ends, instead of being pushed to the
+     column's right edge when the title wraps. .tail glues it to the last word so it never wraps alone. */
+  td a.title { overflow-wrap: anywhere; color: var(--ink); text-decoration: none; font: 400 17px/1.35 "Newsreader", Georgia, serif; }
+  td a.title .tail { white-space: nowrap; }
+  td a.title .out { display: inline-block; margin-left: 6px; color: var(--muted); vertical-align: -1px; }
+  td a.title:hover .out { color: var(--acc); }
   .pips { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font: 400 12px/1 "IBM Plex Mono", monospace; }
   .pip { display: inline-flex; align-items: center; gap: 4px; } .pip i { display: block; width: 8px; height: 8px; border-radius: 4px; }
   .empty { padding: 32px 0; color: var(--muted); }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
