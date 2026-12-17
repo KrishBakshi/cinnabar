@@ -9,15 +9,29 @@
  * highlights replace them; a failure or attention state clears the grey pass.
  */
 import { EFFORT_PLANS, NEXT_EFFORT } from "../shared/config";
-import { EFFORTS, ROLES, type Effort, type Mode, type Pick, type Result, type Role } from "../shared/types";
+import {
+  EFFORTS,
+  ROLES,
+  type Effort,
+  type Mode,
+  type Pick,
+  type Result,
+  type Role,
+} from "../shared/types";
 import type { PageLine } from "./extract";
 import { keyLabel, keyText, MARK_KEYS, REMOVE_KEYS } from "../shared/keys";
 import { MONO, pageTokens, SANS, SERIF, type Tokens } from "./tokens";
 
-export type Attention = "failed" | "connect" | "limit" | "never" | "notArticle" | "tooLong" | "askSite";
+export type Attention =
+  "failed" | "connect" | "limit" | "never" | "notArticle" | "tooLong" | "askSite";
 
 /** What the PDF card in Chrome's viewer shows. */
-export interface PdfCard { kind: string; pages: number; gist: string; line: string }
+export interface PdfCard {
+  kind: string;
+  pages: number;
+  gist: string;
+  line: string;
+}
 
 export interface Handlers {
   readAgain(effort: Effort): void;
@@ -34,10 +48,18 @@ export interface Handlers {
   openReader(): void;
 }
 
-const ROLE_NAME: Record<Role, string> = { thesis: "Thesis", evidence: "Evidence", reference: "Reference", definition: "Definition", takeaway: "Takeaway" };
+const ROLE_NAME: Record<Role, string> = {
+  thesis: "Thesis",
+  evidence: "Evidence",
+  reference: "Reference",
+  definition: "Definition",
+  takeaway: "Takeaway",
+};
 const ROLE_ABOUT: Record<Role, string> = {
-  thesis: "A key claim about what is true in the argument", evidence: "A result or concrete example that backs a claim",
-  reference: "A cited study, report or source", definition: "A term the author relies on",
+  thesis: "A key claim about what is true in the argument",
+  evidence: "A result or concrete example that backs a claim",
+  reference: "A cited study, report or source",
+  definition: "A term the author relies on",
   takeaway: "What to do or remember to apply",
 };
 /**
@@ -46,14 +68,22 @@ const ROLE_ABOUT: Record<Role, string> = {
  */
 const TOP = 104;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const GLYPH = '<path d="M62 20 H42 A17 17 0 0 0 42 54 H50 V80 H62 Z"/><path d="M62 20 H80 V30 H62 Z"/><path d="M68 30 H80 V80 H68 Z"/>';
-const pil = (size: number) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(-2 0)" fill="currentColor">${GLYPH}</g></svg>`;
-const icon = (d: string, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const GLYPH =
+  '<path d="M62 20 H42 A17 17 0 0 0 42 54 H50 V80 H62 Z"/><path d="M62 20 H80 V30 H62 Z"/><path d="M68 30 H80 V80 H68 Z"/>';
+const pil = (size: number) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(-2 0)" fill="currentColor">${GLYPH}</g></svg>`;
+const icon = (d: string, size = 14) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
-  x: '<path d="M6 6l12 12M18 6L6 18"/>', chev: '<path d="M6 9l6 6 6-6"/>', redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>', out: '<path d="M7 17L17 7M9 7h8v8"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  out: '<path d="M7 17L17 7M9 7h8v8"/>',
 };
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /**
  * Moves focus without a focus ring. Used when Cinnabar moves focus itself (Esc back to the tab, ⌘⇧S into the note), so
@@ -79,8 +109,8 @@ function css(t: Tokens): string {
   padding:0;cursor:pointer;color:${t.glassInk};${t.glass};border-right:0;border-radius:0;outline:none;-webkit-tap-highlight-color:transparent;
   transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .6s ease}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tab{background:${t.dark ? "rgba(28,27,25,.9)" : "rgba(255,255,255,.9)"}}}
-.tab:hover{${t.glassHover};border-right:0}
-.tab.active{color:${t.acc}}
+.tab:hover{${t.glassHover};border-right:0;color:${t.glassInkHover}}
+.tab.active,.tab.active:hover{color:${t.acc}}
 .tab.dim{opacity:.45}
 .tab:hover,.tab:focus-visible:not([data-quiet]){opacity:1;transition:background .2s ease,color .2s ease,box-shadow .2s ease,opacity .16s ease}
 .tab.hidden{opacity:0;pointer-events:none}
@@ -89,9 +119,10 @@ button:not(.tab):focus-visible,a:focus-visible{outline:2px solid ${t.acc};outlin
 button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[data-quiet]:focus-visible{${t.glass};border-right:0}
 .mark{font:500 11px/1 ${MONO}}.mark.big{font-size:15px}
 .note{position:absolute;right:0;top:0;width:320px;max-height:calc(100vh - ${TOP + 24}px);display:flex;flex-direction:column;
-  background:${t.surface};border:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
+  background:${t.acc};border:0;box-shadow:0 12px 32px rgba(0,0,0,${t.dark ? ".4" : ".08"});
   clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));pointer-events:none;opacity:0;visibility:hidden}
-/* Opening: the tab stretches out into the red header bar, then the note drops down from it. Closing runs back. */
+/* Opening: a solid red tape (the note shell is cinnabar, so the tab-sized clip is never white), stretches to the
+   header bar, then the white body drops. Closing hides the body first so the tape stays red as it shrinks back. */
 .note.open{clip-path:inset(0 -40px -48px -40px);opacity:1;visibility:visible;pointer-events:auto;animation:unfold .52s cubic-bezier(.2,0,0,1)}
 .note.closing{opacity:1;visibility:visible;animation:fold .36s cubic-bezier(.4,0,.2,1) forwards}
 @keyframes unfold{0%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px))}
@@ -100,7 +131,9 @@ button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[d
   90%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));opacity:1}100%{clip-path:inset(0 0 calc(100% - 76px) calc(100% - 40px));opacity:0}}
 .note.open .head>*{animation:fadein .16s ease .16s both}
 .note.open .body{animation:drop .3s cubic-bezier(.2,0,0,1) .2s both}
-.note.closing .body,.note.closing .head>*{opacity:0;transition:opacity .1s ease}
+.note.closing .body{animation:fadeout .08s ease .14s forwards}
+.note.closing .head>*{opacity:0;transition:opacity .1s ease}
+@keyframes fadeout{to{opacity:0}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 .tip{position:fixed;left:0;top:0;z-index:4;pointer-events:none;display:flex;flex-direction:column;gap:3px;max-width:280px;padding:8px 10px;
@@ -113,7 +146,7 @@ button[data-quiet]:focus-visible,a[data-quiet]:focus-visible{outline:none}.tab[d
 .label{font:600 11px/1.3 ${SANS};letter-spacing:.09em;text-transform:uppercase}
 .x{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;background:transparent;color:${t.on};cursor:pointer}
 /* The hairline frames the body only: around the cinnabar header it would show as a light edge on dark pages. */
-.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow-y:auto;border:1px solid ${t.hair};border-top:0;border-right:0}
+.body{display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow-y:auto;background:${t.surface};border:1px solid ${t.hair};border-top:0;border-right:0}
 .gist{font:italic 400 16px/1.55 ${SERIF}}
 .hr{height:1px;background:${t.hair}}
 .legend{display:flex;flex-direction:column}
@@ -149,11 +182,15 @@ kbd{display:inline-block;padding:2px 6px;border:1px solid ${t.hair};border-botto
 .reading{font:400 17px/1.35 ${SERIF}}
 .red{font:500 17px/1.35 ${SERIF};color:${t.acc}}
 .row2{display:flex;gap:8px}.row2 .btn{width:auto;flex:1}
-@media (prefers-reduced-motion:reduce){.tab,.note,.chev,.tip{transition:none}.note.open,.note.closing,.note.open .body,.note.open .head>*{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.tab,.note,.chev,.tip{transition:none}.note.open,.note.closing,.note.open .body,.note.open .head>*,.note.closing .body{animation:none}}`;
 }
 
-type Phase = { kind: "reading"; again: boolean } | { kind: "result" } | { kind: "attention"; what: Attention; detail?: string }
-  | { kind: "offer" } | { kind: "pdf"; card: PdfCard };
+type Phase =
+  | { kind: "reading"; again: boolean }
+  | { kind: "result" }
+  | { kind: "attention"; what: Attention; detail?: string }
+  | { kind: "offer" }
+  | { kind: "pdf"; card: PdfCard };
 
 export class Note {
   private host = document.createElement("div");
@@ -197,7 +234,12 @@ export class Note {
   /** What is being read, for the spinner line: "the article" or "the PDF". */
   noun = "the article";
 
-  constructor(lines: PageLine[], private h: Handlers, private defaultEffort: Effort, private roles: Record<Role, boolean>) {
+  constructor(
+    lines: PageLine[],
+    private h: Handlers,
+    private defaultEffort: Effort,
+    private roles: Record<Role, boolean>,
+  ) {
     for (const l of lines) if (!l.heading && l.i !== null) this.byId.set(l.i, l);
     this.t = pageTokens();
     this.host.dataset.cinnabar = "";
@@ -205,9 +247,10 @@ export class Note {
     document.documentElement.appendChild(this.host);
     this.root = this.host.attachShadow({ mode: "open" });
     this.highlightStyle.dataset.cinnabar = "";
-    this.highlightStyle.textContent = ROLES.map((r) => `::highlight(cin-${r}){background-color:${this.t.fill[r]}}`).join("\n")
-      + `\n::highlight(cin-flash){background-color:${this.t.acc}55}`
-      + `\n::highlight(cin-pending){background-color:${this.t.quick}}`;
+    this.highlightStyle.textContent =
+      ROLES.map((r) => `::highlight(cin-${r}){background-color:${this.t.fill[r]}}`).join("\n") +
+      `\n::highlight(cin-flash){background-color:${this.t.acc}55}` +
+      `\n::highlight(cin-pending){background-color:${this.t.quick}}`;
     document.head.appendChild(this.highlightStyle);
     // Built once so the note's unfold (a clip-path transition) can animate; render() only updates what changes.
     this.root.innerHTML = `<style>${css(this.t)}</style><div class="wrap">
@@ -223,7 +266,12 @@ export class Note {
     this.markEl = this.root.querySelector(".mark")!;
     this.tipEl = this.root.querySelector(".tip")!;
     this.root.addEventListener("click", (e) => this.click(e));
-    this.noteEl.addEventListener("animationend", (e) => { if (e.animationName === "fold") { this.noteEl.classList.remove("closing"); this.render(); } });
+    this.noteEl.addEventListener("animationend", (e) => {
+      if (e.animationName === "fold") {
+        this.noteEl.classList.remove("closing");
+        this.render();
+      }
+    });
     document.addEventListener("keydown", this.onKey, true);
     document.addEventListener("mousemove", this.onMove, { passive: true });
     window.addEventListener("scroll", this.onScroll, { passive: true, capture: true });
@@ -235,7 +283,10 @@ export class Note {
     for (const r of ROLES) CSS.highlights.delete(`cin-${r}`);
     CSS.highlights.delete("cin-flash");
     this.paintTimers.forEach(clearTimeout);
-    clearInterval(this.spinTimer); clearTimeout(this.doneTimer); clearTimeout(this.bubbleTimer); clearTimeout(this.dimTimer);
+    clearInterval(this.spinTimer);
+    clearTimeout(this.doneTimer);
+    clearTimeout(this.bubbleTimer);
+    clearTimeout(this.dimTimer);
     document.removeEventListener("keydown", this.onKey, true);
     document.removeEventListener("mousemove", this.onMove);
     window.removeEventListener("scroll", this.onScroll, { capture: true });
@@ -259,13 +310,18 @@ export class Note {
     this.mode = mode;
     this.phase = { kind: "result" };
     this.picks = r.picks.filter((p) => this.byId.get(p.i)?.range);
-    this.cursor = -1; this.roleCursor.clear();
+    this.cursor = -1;
+    this.roleCursor.clear();
     this.paint();
     this.justDone = true;
     clearTimeout(this.doneTimer);
-    this.doneTimer = window.setTimeout(() => { this.justDone = false; this.render(); }, 1500);
+    this.doneTimer = window.setTimeout(() => {
+      this.justDone = false;
+      this.render();
+    }, 1500);
     this.open = true; // a finished run shows its note; × or Esc folds it back into the tab
-    this.qsOpen = false; this.menuOpen = false;
+    this.qsOpen = false;
+    this.menuOpen = false;
     this.render();
   }
 
@@ -293,7 +349,10 @@ export class Note {
     this.phase = { kind: "pdf", card };
     this.justDone = true;
     clearTimeout(this.doneTimer);
-    this.doneTimer = window.setTimeout(() => { this.justDone = false; this.render(); }, 1500);
+    this.doneTimer = window.setTimeout(() => {
+      this.justDone = false;
+      this.render();
+    }, 1500);
     this.open = open;
     this.render();
   }
@@ -302,7 +361,11 @@ export class Note {
   toggle() {
     if (this.phase.kind === "offer") return this.h.accept();
     this.open = !this.open;
-    if (!this.open) { this.menuOpen = false; } else { this.qsOpen = false; }
+    if (!this.open) {
+      this.menuOpen = false;
+    } else {
+      this.qsOpen = false;
+    }
     this.render();
     if (this.open) quietFocus(this.root.querySelector<HTMLElement>(".note button, .note a"));
   }
@@ -314,11 +377,15 @@ export class Note {
     this.endPending();
     this.pendingIds = ids.filter((i) => this.byId.get(i)?.range);
     if (!this.pendingIds.length) return;
-    CSS.highlights.set("cin-pending", new Highlight(...this.pendingIds.map((i) => this.byId.get(i)!.range!)));
+    CSS.highlights.set(
+      "cin-pending",
+      new Highlight(...this.pendingIds.map((i) => this.byId.get(i)!.range!)),
+    );
     if (reduceMotion()) return;
     this.shimmerHost = document.createElement("div");
     this.shimmerHost.dataset.cinnabar = "";
-    this.shimmerHost.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:2147483645;pointer-events:none";
+    this.shimmerHost.style.cssText =
+      "position:absolute;top:0;left:0;width:0;height:0;z-index:2147483645;pointer-events:none";
     document.documentElement.appendChild(this.shimmerHost);
     this.shimmerRoot = this.shimmerHost.attachShadow({ mode: "open" });
     this.drawShimmer();
@@ -329,7 +396,8 @@ export class Note {
 
   private drawShimmer() {
     if (!this.shimmerRoot) return;
-    const boxes = this.pendingIds.flatMap((i) => [...this.byId.get(i)!.range!.getClientRects()])
+    const boxes = this.pendingIds
+      .flatMap((i) => [...this.byId.get(i)!.range!.getClientRects()])
       .filter((r) => r.width > 2 && r.height > 2)
       .map((r) => {
         const top = r.top + scrollY;
@@ -345,23 +413,33 @@ export class Note {
   /** Clear the grey first pass and its shimmer overlays. */
   private endPending() {
     removeEventListener("resize", this.onResize);
-    this.relayout?.disconnect(); this.relayout = null;
-    this.shimmerHost?.remove(); this.shimmerHost = null; this.shimmerRoot = null;
+    this.relayout?.disconnect();
+    this.relayout = null;
+    this.shimmerHost?.remove();
+    this.shimmerHost = null;
+    this.shimmerRoot = null;
     CSS.highlights.delete("cin-pending");
     this.pendingIds = [];
   }
 
-  private visiblePicks() { return this.picks.filter((p) => this.roles[p.role]); }
+  private visiblePicks() {
+    return this.picks.filter((p) => this.roles[p.role]);
+  }
 
   private paint() {
-    this.paintTimers.forEach(clearTimeout); this.paintTimers = [];
+    this.paintTimers.forEach(clearTimeout);
+    this.paintTimers = [];
     for (const r of ROLES) CSS.highlights.delete(`cin-${r}`);
     const sets = new Map<Role, Highlight>();
     const order = this.visiblePicks().sort((a, b) => a.i - b.i);
     const add = (p: Pick) => {
       const range = this.byId.get(p.i)!.range!;
       let hl = sets.get(p.role);
-      if (!hl) { hl = new Highlight(); sets.set(p.role, hl); CSS.highlights.set(`cin-${p.role}`, hl); }
+      if (!hl) {
+        hl = new Highlight();
+        sets.set(p.role, hl);
+        CSS.highlights.set(`cin-${p.role}`, hl);
+      }
       hl.add(range);
     };
     // Top of the article first, one after another, like ink being laid down.
@@ -371,13 +449,18 @@ export class Note {
 
   private jumpTo(p: Pick) {
     const range = this.byId.get(p.i)!.range!;
-    range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+    range.startContainer.parentElement?.scrollIntoView({
+      block: "center",
+      behavior: reduceMotion() ? "auto" : "smooth",
+    });
     CSS.highlights.set("cin-flash", new Highlight(range));
     window.setTimeout(() => CSS.highlights.delete("cin-flash"), 600);
   }
 
   private jumpRole(r: Role) {
-    const list = this.visiblePicks().filter((p) => p.role === r).sort((a, b) => a.i - b.i);
+    const list = this.visiblePicks()
+      .filter((p) => p.role === r)
+      .sort((a, b) => a.i - b.i);
     if (!list.length) return;
     const n = ((this.roleCursor.get(r) ?? -1) + 1) % list.length;
     this.roleCursor.set(r, n);
@@ -395,17 +478,29 @@ export class Note {
 
   private key(e: KeyboardEvent) {
     if (e.key === "Escape") {
-      if (this.menuOpen) { this.menuOpen = false; this.render(); e.stopPropagation(); return; }
+      if (this.menuOpen) {
+        this.menuOpen = false;
+        this.render();
+        e.stopPropagation();
+        return;
+      }
       if (this.open) {
-        this.open = false; this.render();
+        this.open = false;
+        this.render();
         quietFocus(this.tabEl); // keyboard users keep their place; no ring appears
         e.stopPropagation();
       }
       return;
     }
     if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e) || this.phase.kind !== "result") return;
-    if (e.key === "j" || e.key === "J") { this.step(1); e.preventDefault(); }
-    if (e.key === "k" || e.key === "K") { this.step(-1); e.preventDefault(); }
+    if (e.key === "j" || e.key === "J") {
+      this.step(1);
+      e.preventDefault();
+    }
+    if (e.key === "k" || e.key === "K") {
+      this.step(-1);
+      e.preventDefault();
+    }
   }
 
   private click(e: Event) {
@@ -413,32 +508,58 @@ export class Note {
     if (!el) return;
     const act = el.dataset.act!;
     if (act === "tab") return this.toggle();
-    if (act === "close") { this.open = false; this.menuOpen = false; return this.render(); }
+    if (act === "close") {
+      this.open = false;
+      this.menuOpen = false;
+      return this.render();
+    }
     if (act === "jump") return this.jumpRole(el.dataset.role as Role);
-    if (act === "qs") { this.qsOpen = !this.qsOpen; this.menuOpen = false; return this.render(); }
-    if (act === "menu") { this.menuOpen = !this.menuOpen; this.bubble = ""; return this.render(); }
+    if (act === "qs") {
+      this.qsOpen = !this.qsOpen;
+      this.menuOpen = false;
+      return this.render();
+    }
+    if (act === "menu") {
+      this.menuOpen = !this.menuOpen;
+      this.bubble = "";
+      return this.render();
+    }
     if (act === "effort") {
       const v = el.dataset.v as Effort;
-      this.defaultEffort = v; this.menuOpen = false;
+      this.defaultEffort = v;
+      this.menuOpen = false;
       this.bubble = `Default effort set to ${EFFORT_PLANS[v].label}`;
       clearTimeout(this.bubbleTimer);
-      this.bubbleTimer = window.setTimeout(() => { this.bubble = ""; this.render(); }, 2200);
+      this.bubbleTimer = window.setTimeout(() => {
+        this.bubble = "";
+        this.render();
+      }, 2200);
       this.h.setDefaultEffort(v);
       return this.render();
     }
     if (act === "again" && this.result) {
       const next = NEXT_EFFORT[this.result.effort];
-      if (next) { this.h.readAgain(next); this.reading(true); }
+      if (next) {
+        this.h.readAgain(next);
+        this.reading(true);
+      }
       return;
     }
-    if (act === "retry") { this.open = false; this.h.tryAgain(); return; }
+    if (act === "retry") {
+      this.open = false;
+      this.h.tryAgain();
+      return;
+    }
     if (act === "remove") return this.h.remove();
     if (act === "never-site") return this.h.neverOnSite();
     if (act === "settings") return this.h.openSettings(el.dataset.section ?? "general");
     if (act === "site-yes") return this.h.answerSite(true);
     if (act === "site-no") return this.h.answerSite(false);
     if (act === "reader") return this.h.openReader();
-    if (act === "notnow") { this.open = false; return this.render(); }
+    if (act === "notnow") {
+      this.open = false;
+      return this.render();
+    }
   }
 
   // ---- rendering -----------------------------------------------------------------------------------------------
@@ -448,34 +569,56 @@ export class Note {
     if (reduceMotion()) return;
     this.spinTimer = window.setInterval(() => {
       this.frame = (this.frame + 1) % SPIN.length;
-      for (const el of this.root.querySelectorAll<HTMLElement>("[data-spin]")) el.textContent = SPIN[this.frame]!;
+      for (const el of this.root.querySelectorAll<HTMLElement>("[data-spin]"))
+        el.textContent = SPIN[this.frame]!;
     }, 80);
   }
 
-  private stopSpin() { clearInterval(this.spinTimer); this.spinTimer = 0; }
+  private stopSpin() {
+    clearInterval(this.spinTimer);
+    this.spinTimer = 0;
+  }
 
   private tabMark(): { text: string; big: boolean; label: string } {
-    if (this.phase.kind === "reading") return { text: SPIN[this.frame]!, big: true, label: `Cinnabar is reading ${this.noun}` };
-    if (this.phase.kind === "offer") return { text: "?", big: true, label: "Cinnabar can highlight this page. Press to start" };
-    if (this.phase.kind === "pdf") return { text: "PDF", big: false, label: `Open the margin note: ${this.phase.card.kind}` };
-    if (this.phase.kind === "attention") return { text: "!", big: true, label: "Cinnabar needs you. Open the note" };
-    return { text: String(this.visiblePicks().length), big: false, label: `Open the margin note, ${this.visiblePicks().length} highlights` };
+    if (this.phase.kind === "reading")
+      return { text: SPIN[this.frame]!, big: true, label: `Cinnabar is reading ${this.noun}` };
+    if (this.phase.kind === "offer")
+      return { text: "?", big: true, label: "Cinnabar can highlight this page. Press to start" };
+    if (this.phase.kind === "pdf")
+      return { text: "PDF", big: false, label: `Open the margin note: ${this.phase.card.kind}` };
+    if (this.phase.kind === "attention")
+      return { text: "!", big: true, label: "Cinnabar needs you. Open the note" };
+    return {
+      text: String(this.visiblePicks().length),
+      big: false,
+      label: `Open the margin note, ${this.visiblePicks().length} highlights`,
+    };
   }
 
   /** Hovering a highlight: a small label by the cursor with its role, and its source when it is a reference. */
   private hover(e: MouseEvent) {
     if (this.hoverFrame) return;
-    const x = e.clientX, y = e.clientY, overUs = e.composedPath().includes(this.host);
+    const x = e.clientX,
+      y = e.clientY,
+      overUs = e.composedPath().includes(this.host);
     this.hoverFrame = requestAnimationFrame(() => {
       this.hoverFrame = 0;
-      const hit = overUs || this.phase.kind !== "result" ? undefined : this.visiblePicks().find((p) => {
-        for (const r of this.byId.get(p.i)!.range!.getClientRects()) if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
-        return false;
-      });
-      if (!hit) { this.tipEl.classList.remove("on"); return; }
+      const hit =
+        overUs || this.phase.kind !== "result"
+          ? undefined
+          : this.visiblePicks().find((p) => {
+              for (const r of this.byId.get(p.i)!.range!.getClientRects())
+                if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+              return false;
+            });
+      if (!hit) {
+        this.tipEl.classList.remove("on");
+        return;
+      }
       const src = hit.source?.trim();
-      this.tipEl.innerHTML = `<b><i style="background:${this.t.fill[hit.role]};box-shadow:inset 0 0 0 1.5px ${this.t.mark[hit.role]}"></i>${ROLE_NAME[hit.role]}</b>`
-        + `<span>${src ? esc(src) + (hit.source_type ? ` · ${hit.source_type} source` : "") : ROLE_ABOUT[hit.role]}</span>`;
+      this.tipEl.innerHTML =
+        `<b><i style="background:${this.t.fill[hit.role]};box-shadow:inset 0 0 0 1.5px ${this.t.mark[hit.role]}"></i>${ROLE_NAME[hit.role]}</b>` +
+        `<span>${src ? esc(src) + (hit.source_type ? ` · ${hit.source_type} source` : "") : ROLE_ABOUT[hit.role]}</span>`;
       const w = this.tipEl.offsetWidth || 220;
       this.tipEl.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - w - 8))}px`;
       this.tipEl.style.top = `${Math.min(y + 18, innerHeight - 60)}px`;
@@ -502,7 +645,8 @@ export class Note {
     this.tabEl.setAttribute("aria-expanded", String(this.open));
     this.markEl.textContent = m.text;
     this.markEl.classList.toggle("big", m.big);
-    if (busy) this.markEl.setAttribute("data-spin", ""); else this.markEl.removeAttribute("data-spin");
+    if (busy) this.markEl.setAttribute("data-spin", "");
+    else this.markEl.removeAttribute("data-spin");
     // Settled with nothing to say: dissolve into the page after a few seconds. Hover or focus brings it back.
     clearTimeout(this.dimTimer);
     this.tabEl.classList.remove("dim");
@@ -524,16 +668,31 @@ export class Note {
     const r = this.result!;
     const counts = new Map<Role, number>();
     for (const q of this.visiblePicks()) counts.set(q.role, (counts.get(q.role) ?? 0) + 1);
-    const legend = ROLES.filter((role) => counts.get(role)).map((role) =>
-      `<button class="row" data-act="jump" data-role="${role}" aria-label="Next ${role} highlight, ${counts.get(role)} on this page">
+    const legend = ROLES.filter((role) => counts.get(role))
+      .map(
+        (role) =>
+          `<button class="row" data-act="jump" data-role="${role}" aria-label="Next ${role} highlight, ${counts.get(role)} on this page">
         <span class="sw" style="background:${this.t.fill[role]};box-shadow:inset 0 0 0 1.5px ${this.t.mark[role]}"></span>
-        <span class="rname">${ROLE_NAME[role]}</span><span class="count">${counts.get(role)}</span></button>`).join("");
-    const tail = this.mode === "cloud" ? "Included" : esc(r.model.split("/").pop()!.replace(/:free$/, ""));
+        <span class="rname">${ROLE_NAME[role]}</span><span class="count">${counts.get(role)}</span></button>`,
+      )
+      .join("");
+    const tail =
+      this.mode === "cloud"
+        ? "Included"
+        : esc(
+            r.model
+              .split("/")
+              .pop()!
+              .replace(/:free$/, ""),
+          );
     const secs = r.fromCache ? "saved" : `${(r.ms / 1000).toFixed(1)} s`;
     const next = NEXT_EFFORT[r.effort];
-    const again = p.kind === "reading" && p.again
-      ? `<span class="link" role="status"><span data-spin style="width:13px;font-family:${MONO}">${SPIN[this.frame]}</span>Reading again</span>`
-      : next ? `<button class="link" data-act="again">${icon(I.redo, 13)}Read again more carefully</button>` : "";
+    const again =
+      p.kind === "reading" && p.again
+        ? `<span class="link" role="status"><span data-spin style="width:13px;font-family:${MONO}">${SPIN[this.frame]}</span>Reading again</span>`
+        : next
+          ? `<button class="link" data-act="again">${icon(I.redo, 13)}Read again more carefully</button>`
+          : "";
     return `${r.gist ? `<p class="gist">${esc(r.gist)}</p><div class="hr"></div>` : ""}
       <div class="legend">${legend}</div><div class="hr"></div>
       <div style="display:flex;flex-direction:column;gap:6px"><p class="result">${this.visiblePicks().length} highlights · ${secs} · <b>${tail}</b></p>${again}</div>
@@ -543,15 +702,21 @@ export class Note {
   }
 
   private panel(): string {
-    const opts = EFFORTS.map((e) => `<button class="opt" role="menuitemradio" aria-checked="${e === this.defaultEffort}" data-act="effort" data-v="${e}">
-      <span class="ck">${e === this.defaultEffort ? icon(I.check) : ""}</span><span class="rname">${EFFORT_PLANS[e].label}</span><span class="small">${EFFORT_PLANS[e].speed}</span></button>`).join("");
+    const opts = EFFORTS.map(
+      (
+        e,
+      ) => `<button class="opt" role="menuitemradio" aria-checked="${e === this.defaultEffort}" data-act="effort" data-v="${e}">
+      <span class="ck">${e === this.defaultEffort ? icon(I.check) : ""}</span><span class="rname">${EFFORT_PLANS[e].label}</span><span class="small">${EFFORT_PLANS[e].speed}</span></button>`,
+    ).join("");
     return `<div class="panel" id="qs-panel">
       <div class="prow"><div class="eff"><span class="small">Effort</span>
         <button class="trigger" data-act="menu" aria-haspopup="menu" aria-expanded="${this.menuOpen}">${EFFORT_PLANS[this.defaultEffort].label}<span style="display:inline-flex;color:${this.t.muted}">${icon(I.chev)}</span></button>
         ${this.menuOpen ? `<div class="menu" role="menu" aria-label="Default effort"><p class="label" style="padding:6px 12px 4px;color:${this.t.muted}">Default effort</p>${opts}</div>` : ""}
         ${this.bubble ? `<span class="bubble" role="status">${icon(I.check, 13)}${esc(this.bubble)}</span>` : ""}</div>
         <button class="link muted" data-act="settings" data-section="general">Highlight settings${icon(I.out, 13)}</button></div>
-      <div class="prow quit"><button class="link" style="color:${this.t.ink}" data-act="remove">Remove from this page <span aria-label="${keyLabel(REMOVE_KEYS())}" style="display:inline-flex;gap:3px">${REMOVE_KEYS().map((k) => `<kbd aria-hidden="true">${k}</kbd>`).join("")}</span></button>
+      <div class="prow quit"><button class="link" style="color:${this.t.ink}" data-act="remove">Remove from this page <span aria-label="${keyLabel(REMOVE_KEYS())}" style="display:inline-flex;gap:3px">${REMOVE_KEYS()
+        .map((k) => `<kbd aria-hidden="true">${k}</kbd>`)
+        .join("")}</span></button>
         <button class="link muted" style="text-decoration:underline;text-underline-offset:3px" data-act="never-site">Don’t show on this site</button></div></div>`;
   }
 
@@ -566,23 +731,55 @@ export class Note {
 
   private attentionBody(what: Attention, detail?: string): string {
     const host = esc(location.hostname.replace(/^www\./, ""));
-    const S: Record<Attention, { kicker: string; title: string; text: string; actions: string; muted?: boolean }> = {
-      failed: { kicker: "Couldn’t finish", title: "The model didn’t answer", text: "Nothing was charged. It usually works on a second try.",
-        actions: `<button class="btn primary" data-act="retry">Try again</button>` },
-      tooLong: { kicker: "Couldn’t finish", title: "This page is too long", text: "Cinnabar can’t send a page this size. Nothing was charged.",
-        actions: `<button class="btn" data-act="remove">Close</button>` },
-      connect: { kicker: "Not connected", title: "Connect Cinnabar to mark this page", text: "Use your own OpenRouter key. Cinnabar Cloud is coming soon.",
-        actions: `<button class="btn primary" data-act="settings" data-section="connection">Connect with OpenRouter</button><button class="btn" data-act="settings" data-section="connection">Paste a key</button>` },
-      limit: { kicker: "Limit reached", title: "Today’s limit is used up", text: "Cinnabar pauses until midnight. Saved articles still open from the Library.",
-        actions: `<button class="btn primary" data-act="settings" data-section="billing">Change the limit</button><button class="btn" data-act="settings" data-section="library">Open the Library</button>` },
-      never: { kicker: "Never sent", title: `${host} is private`, text: "It’s on your never-send list, so nothing from this site leaves your browser.", muted: true,
-        actions: `<button class="btn" data-act="settings" data-section="privacy">Manage the list</button>` },
-      askSite: { kicker: "New site", title: `Highlight ${host} automatically?`,
+    const S: Record<
+      Attention,
+      { kicker: string; title: string; text: string; actions: string; muted?: boolean }
+    > = {
+      failed: {
+        kicker: "Couldn’t finish",
+        title: "The model didn’t answer",
+        text: "Nothing was charged. It usually works on a second try.",
+        actions: `<button class="btn primary" data-act="retry">Try again</button>`,
+      },
+      tooLong: {
+        kicker: "Couldn’t finish",
+        title: "This page is too long",
+        text: "Cinnabar can’t send a page this size. Nothing was charged.",
+        actions: `<button class="btn" data-act="remove">Close</button>`,
+      },
+      connect: {
+        kicker: "Not connected",
+        title: "Connect Cinnabar to mark this page",
+        text: "Use your own OpenRouter key. Cinnabar Cloud is coming soon.",
+        actions: `<button class="btn primary" data-act="settings" data-section="connection">Connect with OpenRouter</button><button class="btn" data-act="settings" data-section="connection">Paste a key</button>`,
+      },
+      limit: {
+        kicker: "Limit reached",
+        title: "Today’s limit is used up",
+        text: "Cinnabar pauses until midnight. Saved articles still open from the Library.",
+        actions: `<button class="btn primary" data-act="settings" data-section="billing">Change the limit</button><button class="btn" data-act="settings" data-section="library">Open the Library</button>`,
+      },
+      never: {
+        kicker: "Never sent",
+        title: `${host} is private`,
+        text: "It’s on your never-send list, so nothing from this site leaves your browser.",
+        muted: true,
+        actions: `<button class="btn" data-act="settings" data-section="privacy">Manage the list</button>`,
+      },
+      askSite: {
+        kicker: "New site",
+        title: `Highlight ${host} automatically?`,
         text: `Cinnabar will highlight ${this.noun === "the PDF" ? "PDFs" : "articles"} here by itself, starting with this one. Its text is sent to the model, as when you press ${keyText(MARK_KEYS())}.`,
         actions: `<div class="row2"><button class="btn primary" data-act="site-yes">Yes</button><button class="btn" data-act="site-no">Not here</button></div>
-          <p class="small">Change it any time in Data &amp; privacy › Automatic.</p>` },
-      notArticle: { kicker: "Nothing to mark", title: "This doesn’t look like an article", text: "Cinnabar works on articles, essays and posts with a few paragraphs of text.", muted: true,
-        actions: `<button class="btn" data-act="remove">Close</button>` },
+          <p class="small">Change it any time in Data &amp; privacy › Automatic.</p>`,
+      },
+      notArticle: {
+        kicker: "Nothing to mark",
+        title: "This doesn’t look like an article",
+        text: "Cinnabar works on articles, essays and posts with a few paragraphs of text.",
+        muted: true,
+        actions: `<button class="btn" data-act="remove">Close</button>`,
+      },
     };
     const s = S[what];
     return `<p class="kicker${s.muted ? " muted" : ""}">${s.kicker}</p><h2 class="title">${s.title}</h2><p class="text">${s.text}</p>
