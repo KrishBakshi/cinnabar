@@ -231,6 +231,15 @@ Seed `chrome.storage.local` settings from the service worker, then start a read 
   **what type of change it is** (for example: Settings / options page UX, connection and storage, article extract,
   on-page badge or tab UI, formatting/tooling). Reviewers should not have to guess from the branch name alone.
   Put that in the PR body (and in the push notes if there is no PR yet). Subject lines are not enough.
+- **Push guardrails (enforced in code):**
+  - Cursor project hook: `.cursor/hooks.json` → `.cursor/hooks/guard-git-remote.sh` runs on
+    `git push` and `gh pr create` (`failClosed`). Force-push or push of `main`/`master` is
+    **denied**; other pushes and opening a PR **ask** the user first. If an agent tries
+    `gh pr merge`, that also asks — you merge PRs yourself after review.
+  - Git hook path: run once per clone: `git config core.hooksPath .githooks`. Then
+    `.githooks/pre-push` blocks updates to `main`/`master` and blocks pushes while tracked files are
+    dirty. Humans may set `CINNABAR_ALLOW_PUSH=1` for a single command; agents must not unless the
+    user explicitly requested that override.
 
 ## Not built yet
 

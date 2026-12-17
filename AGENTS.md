@@ -46,3 +46,9 @@ Diagram: [docs/highlight-pipeline.md](./docs/highlight-pipeline.md).
 - Remote pushes and pull requests need a written description: what changed, and what kind of change it is
   (for example Settings UX, extract/corpus, badge/tab UI, Prettier). Do not push a branch with only a
   subject line and no body that names the change type.
+- Push guardrails (code): Cursor `beforeShellExecution` hook (`.cursor/hooks/guard-git-remote.sh`)
+  asks before `git push` / `gh pr create`, and denies force-push or direct push to `main`. It also
+  asks if an agent tries `gh pr merge` — you merge PRs yourself after review. Local git:
+  `git config core.hooksPath .githooks` so `.githooks/pre-push` blocks pushing `main` and refuses
+  pushes with a dirty tracked working tree (override only with `CINNABAR_ALLOW_PUSH=1`). Agents
+  must not set that override unless the user explicitly asks.
