@@ -3,7 +3,8 @@
  * from the page's own background), highlight colours and the tab/note on dark pages.
  *
  * `own`: dark whatever the system theme (measured with the browser in light mode, body luminance < 0.25).
- * `bySystemTheme`: dark only when the system or browser is in dark mode, so force dark mode to test them.
+ * `bySystemTheme`: dark only when the system or browser is in dark mode, so force dark mode to test them
+ * (qwen.ai was given as a dark page; its body background reads transparent, so the colour comes from a wrapper).
  * The first group comes from tests/corpus/urls.tsv.
  */
 export const DARK_SITES = {
@@ -19,7 +20,7 @@ export const DARK_SITES = {
     "https://vectoral.com/blog/llm-honeypot-network",
   ],
   bySystemTheme: [
-    "https://gwern.net/scaling-hypothesis",
+    "https://qwen.ai/blog?id=qwen-svg",
     "https://spacexsi.com/news/biosafety-at-the-frontier",
     "https://spacexsi.com/news/grok-4-7",
     "https://spacexsi.com/news/anthropic-compute-partnership",
