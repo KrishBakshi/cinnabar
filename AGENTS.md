@@ -43,3 +43,6 @@ Diagram: [docs/highlight-pipeline.md](./docs/highlight-pipeline.md).
 - Copy: plain, second person, no exclamation marks.
 - API key only in `settings.apiKey`; never log it; only send it to OpenRouter.
 - Commits: lowercase `add:` / `update:` / `fix:`; one change per commit; commit only when asked.
+- Remote pushes and pull requests need a written description: what changed, and what kind of change it is
+  (for example Settings UX, extract/corpus, badge/tab UI, Prettier). Do not push a branch with only a
+  subject line and no body that names the change type.

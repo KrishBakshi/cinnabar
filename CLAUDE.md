@@ -227,6 +227,10 @@ Seed `chrome.storage.local` settings from the service worker, then start a read 
 - Pure logic goes in `src/shared/` with a test; browser code stays thin.
 - Commits: lowercase `add:` / `update:` / `fix:` (or another `word:`), a short subject without a trailing period,
   details in the body. One change per commit. Commit only when asked.
+- When pushing a branch or opening a pull request, write a short description that states **what changed** and
+  **what type of change it is** (for example: Settings / options page UX, connection and storage, article extract,
+  on-page badge or tab UI, formatting/tooling). Reviewers should not have to guess from the branch name alone.
+  Put that in the PR body (and in the push notes if there is no PR yet). Subject lines are not enough.
 
 ## Not built yet
 
