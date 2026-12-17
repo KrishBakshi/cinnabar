@@ -131,11 +131,23 @@ export function pageIsDark(doc: Document = document): boolean {
     ""
   ).toLowerCase();
   if (theme.includes("dark") && !theme.includes("light")) return true;
+  // Many sites only flip a class on <html> or <body> (qwen.ai: <html class="dark">).
+  const cls = `${html?.className ?? ""} ${doc.body?.className ?? ""}`.toLowerCase();
+  const hasDark = /(^|[\s_-])dark($|[\s_-])/.test(cls), hasLight = /(^|[\s_-])light($|[\s_-])/.test(cls);
+  if (hasDark !== hasLight) return hasDark;
   for (const el of [doc.body, html]) {
     if (!el) continue;
     const bg = rgbLum(getComputedStyle(el).backgroundColor);
     if (!bg || bg.a < 0.5) continue;
     return bg.lum < 0.4;
+  }
+  // Body and html are transparent: the colour is painted by a wrapper. Take the first opaque background under
+  // the middle of the viewport (our own host is skipped).
+  const stack = doc.elementsFromPoint?.(Math.round(innerWidth / 2), Math.round(innerHeight / 2)) ?? [];
+  for (const el of stack) {
+    if ((el as HTMLElement).dataset?.cinnabar !== undefined) continue;
+    const bg = rgbLum(getComputedStyle(el).backgroundColor);
+    if (bg && bg.a >= 0.5) return bg.lum < 0.4;
   }
   const ink = rgbLum(getComputedStyle(doc.body ?? html).color);
   return !!ink && ink.a >= 0.5 && ink.lum > 0.6;
