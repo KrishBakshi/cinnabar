@@ -498,7 +498,13 @@ app.addEventListener("input", async (e) => {
   if (t.id === "density") return update({ density: Number(t.value) as 1 | 2 | 3 });
   if (t.id === "q") { query = t.value; await render(); }
   if ((t.id === "site" || t.id === "autosite") && siteInputError?.field === t.id) {
-    siteInputError = null; await render();
+    // Clear the error in place: a re-render would replace the input and drop what the user is typing.
+    siteInputError = null;
+    t.classList.remove("bad");
+    t.removeAttribute("aria-invalid");
+    t.removeAttribute("aria-describedby");
+    const err = document.getElementById(`${t.id}-err`);
+    if (err) { err.textContent = ""; err.hidden = true; }
   }
   if (t.id === "primary" || t.id === "backup") {
     const slot = t.id;
