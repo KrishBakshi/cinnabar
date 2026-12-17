@@ -52,7 +52,7 @@ export const LIGHT: Tokens = {
     "background: linear-gradient(160deg, rgba(255,255,255,0.46), rgba(255,255,255,0.16)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); border: 1px solid rgba(255,255,255,0.28); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -1px 0 rgba(28,25,23,0.03), 0 0 0 0.5px rgba(28,25,23,0.06), 0 6px 20px rgba(28,25,23,0.08)",
   glassHover:
     "background: linear-gradient(160deg, rgba(255,255,255,0.50), rgba(255,255,255,0.20)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -1px 0 rgba(28,25,23,0.03), 0 0 0 0.5px rgba(28,25,23,0.07), 0 6px 20px rgba(28,25,23,0.1)",
-  glassInk: "#A8A29C",
+  glassInk: "#857F79",
   glassInkHover: "#6E6862",
   quick: "rgba(150,146,140,0.26)",
   sweep: "rgba(255,255,255,0.7)",
