@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Local pre-push guard (enable with: git config core.hooksPath .githooks).
+# Blocks direct pushes to main/master and force-pushes to those branches.
+# Set CINNABAR_ALLOW_PUSH=1 only when you intentionally override (humans).
+set -euo pipefail
+
+remote="${1:-}"
+url="${2:-}"
+
+if [[ "${CINNABAR_ALLOW_PUSH:-}" == "1" ]]; then
+  exit 0
+fi
+
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ -z "${local_ref:-}" ]] && continue
+  branch=${remote_ref#refs/heads/}
+  if [[ "$branch" == "main" || "$branch" == "master" ]]; then
+    echo "pre-push: refusing to push to $branch on $remote ($url)." >&2
+    echo "Push a feature branch and open a PR. Override only with CINNABAR_ALLOW_PUSH=1." >&2
+    exit 1
+  fi
+  # Detect force updates when remote ref exists and is not an ancestor.
+  if [[ "$remote_sha" != "$zero" && "$local_sha" != "$zero" ]]; then
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      if [[ "$branch" == "main" || "$branch" == "master" ]]; then
+        echo "pre-push: refusing non-fast-forward update to $branch." >&2
+        exit 1
+      fi
+    fi
+  fi
+done
+
+# Refuse push if the working tree has staged/unstaged tracked changes (agents often
+# push while Prettier or other WIP is still dirty). Untracked files are allowed.
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "pre-push: working tree has uncommitted changes to tracked files." >&2
+  echo "Commit, stash, or discard them first (or CINNABAR_ALLOW_PUSH=1 to override)." >&2
+  exit 1
+fi
+
+exit 0

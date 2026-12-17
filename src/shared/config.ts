@@ -35,6 +35,8 @@ export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
 export const NEXT_EFFORT: Partial<Record<Effort, Effort>> = { fast: "balanced", balanced: "thorough" };
 
 export const CONFIG = {
+  /** False on main/UX branches; true on `feat/cinnabar-cloud` so Cloud sign-in and the proxy are wired. */
+  cloudEnabled: false,
   /** Automatic mode starts once the page has been visible this long, or you scroll past the first screen. */
   autoDwellMs: 5000,
   /** Internal only. At or above: reads by itself (on an allowed site). Between: the tab offers "?". Below: nothing. */

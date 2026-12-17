@@ -27,6 +27,21 @@ export function hostMatches(host: string, patterns: string[]): boolean {
 
 export const siteKey = (host: string) => host.toLowerCase().replace(/^www\./, "");
 
+const SITE_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** Normalizes manual site input, or null when it is not a plausible domain (e.g. bare "hi"). */
+export function parseSiteInput(raw: string): string | null {
+  let s = raw.trim().toLowerCase();
+  if (!s) return null;
+  s = s.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/:\d+$/, "").replace(/^www\./, "").replace(/\.$/, "");
+  if (!s || /[\s/]/.test(s) || s.includes("..")) return null;
+  const labels = s.split(".");
+  if (labels.length < 2) return null;
+  if (labels.some((l) => !SITE_LABEL.test(l))) return null;
+  if (labels.at(-1)!.length < 2) return null;
+  return siteKey(s);
+}
+
 /** The user's Automatic answer for this host (subdomains follow their site): true, false, or undefined if never asked. */
 export function siteAnswer(sites: Record<string, boolean>, host: string): boolean | undefined {
   const h = siteKey(host);

@@ -123,6 +123,24 @@ rest, so one article reached by different links shares one entry. PDF parts use 
 
 The API key lives only in `settings.apiKey` in this browser. Never log it or send it anywhere but OpenRouter.
 
+### BYOK vs Cinnabar Cloud
+
+`settings.mode` is either `byok` or `cloud`. Credentials are separate: `apiKey` (BYOK) and `cloudToken` (Cloud on
+`feat/cinnabar-cloud`). Only one mode is active; `src/shared/connection.ts` defines `effectiveMode`,
+`connectionReady`, and `connectionBlock` for the worker and automatic mode.
+
+- **`CONFIG.cloudEnabled`** is `false` on `main` and `UX-changes`; set it to `true` on `feat/cinnabar-cloud` when the
+  proxy and sign-in are wired.
+- **`normalize()` / `loadSettings()`** call `reconcileConnection()`. If Cloud is off but storage still has
+  `mode: "cloud"` (common after testing the cloud branch), mode is coerced to `byok` without touching library data or
+  the key. When the stored mode changes, `loadSettings()` writes the fix back once.
+- **`saveSettings()`** uses `applyConnectionPatch()`: saving a non-empty `apiKey` sets `mode: "byok"`; saving a
+  non-empty `cloudToken` sets `mode: "cloud"` and clears the other secret when Cloud is enabled.
+
+When you switch branches: build, reload the extension, open any page (or Connection in Settings) so the worker runs
+`loadSettings()`. Check with
+`chrome.storage.local.get("settings", (x) => console.log(x.settings?.mode, Boolean(x.settings?.apiKey)))`.
+
 ## Automatic mode and PDFs
 
 - `auto.ts` runs on every http(s) and file page at `document_idle` and does nothing until the page has been visible
@@ -167,8 +185,10 @@ hairline frames only the body, never the red header, so no light edge shows arou
 - One module-level state, one `render()` that rebuilds `#app` from template strings, and one delegated click handler
   keyed by `data-*` attributes. Every user string passes through `esc()`.
 - Changes save as you go through `update()`, which shows "✓ Saved".
-- Destructive actions confirm first: Library rows ask "Remove?" inline (`confirmForget`; Cancel, Esc or any other
-  click backs out, focus starts on Cancel); "Clear all" uses `confirm()`.
+- Destructive actions confirm first: Library ×, Clear all and Automatic site × use the same centred dialog (Cancel,
+  Esc or the dimmed backdrop backs out; focus starts on Cancel). Clear all is red text (`danger-text`).
+- Scroll lists share one layout: add/search controls on top, `.list-scroll` below (Library, Never send, Automatic).
+  `main.fill` locks the pane; only `.list-scroll` moves. Empty copy lives inside the list, not twice above it.
 - Stored but not acted on yet: `showTab`, `warnAt80`, `shareCorrections`.
 
 ## Design rules
@@ -207,6 +227,19 @@ Seed `chrome.storage.local` settings from the service worker, then start a read 
 - Pure logic goes in `src/shared/` with a test; browser code stays thin.
 - Commits: lowercase `add:` / `update:` / `fix:` (or another `word:`), a short subject without a trailing period,
   details in the body. One change per commit. Commit only when asked.
+- When pushing a branch or opening a pull request, write a short description that states **what changed** and
+  **what type of change it is** (for example: Settings / options page UX, connection and storage, article extract,
+  on-page badge or tab UI, formatting/tooling). Reviewers should not have to guess from the branch name alone.
+  Put that in the PR body (and in the push notes if there is no PR yet). Subject lines are not enough.
+- **Push guardrails (enforced in code):**
+  - Cursor project hook: `.cursor/hooks.json` → `.cursor/hooks/guard-git-remote.sh` runs on
+    `git push` and `gh pr create` (`failClosed`). Force-push or push of `main`/`master` is
+    **denied**; other pushes and opening a PR **ask** the user first. If an agent tries
+    `gh pr merge`, that also asks — you merge PRs yourself after review.
+  - Git hook path: run once per clone: `git config core.hooksPath .githooks`. Then
+    `.githooks/pre-push` blocks updates to `main`/`master` and blocks pushes while tracked files are
+    dirty. Humans may set `CINNABAR_ALLOW_PUSH=1` for a single command; agents must not unless the
+    user explicitly requested that override.
 
 ## Not built yet
 
