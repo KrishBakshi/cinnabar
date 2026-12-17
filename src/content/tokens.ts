@@ -88,7 +88,7 @@ export const DARK: Tokens = {
   glassHover:
     "background: linear-gradient(160deg, rgba(48,46,43,0.70), rgba(28,27,25,0.52)); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 8px 22px rgba(0,0,0,0.4)",
   glassInk: "#A8A29C",
-  glassInkHover: "#6E6862",
+  glassInkHover: "#EDEBE7", // brightens on hover; the light theme's darker hover would fade into the charcoal glass
   quick: "rgba(200,196,190,0.18)",
   sweep: "rgba(255,255,255,0.16)",
 };
