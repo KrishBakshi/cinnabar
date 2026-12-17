@@ -236,6 +236,8 @@ Seed `chrome.storage.local` settings from the service worker, then start a read 
     `git push` and `gh pr create` (`failClosed`). Force-push or push of `main`/`master` is
     **denied**; other pushes and opening a PR **ask** the user first. If an agent tries
     `gh pr merge`, that also asks — you merge PRs yourself after review.
+  - Claude Code: `.claude/settings.json` + `.claude/hooks/guard-pr-merge.sh` ask before any CLI PR merge
+    (`gh pr merge`, `gh api` merge calls, auto-merge) and deny pushes to `main`/`master`. See AGENTS.md.
   - Git hook path: run once per clone: `git config core.hooksPath .githooks`. Then
     `.githooks/pre-push` blocks updates to `main`/`master` and blocks pushes while tracked files are
     dirty. Humans may set `CINNABAR_ALLOW_PUSH=1` for a single command; agents must not unless the

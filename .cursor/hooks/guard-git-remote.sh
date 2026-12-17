@@ -43,7 +43,9 @@ if printf '%s' "$cmd" | grep -Eqi '(^|[;&|[:space:]])git[[:space:]]+push\b' ; th
 fi
 
 # Merging a PR from the agent also needs consent.
-if printf '%s' "$cmd" | grep -Eqi '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b' ; then
+if printf '%s' "$cmd" | grep -Eqi '(^|[^[:alnum:]_./-])gh[[:space:]]+([^;&|]*[[:space:]])?pr[[:space:]]+([^;&|]*[[:space:]])?merge\b' \
+  || { printf '%s' "$cmd" | grep -Eqi '(^|[^[:alnum:]_./-])gh[[:space:]]+api\b' \
+       && printf '%s' "$cmd" | grep -Eqi '(/merge\b|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|merge_method|auto_merge)'; } ; then
   ask "Confirm merging this pull request. Prefer you merge after review unless you explicitly asked the agent to merge."
 fi
 

@@ -4,7 +4,7 @@
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/guard-git-remote.sh",
-        "matcher": "git\\s+push|gh\\s+pr\\s+(create|merge)",
+        "matcher": "git\\s+push|gh\\s+.*pr\\s+.*(create|merge)|gh\\s+api",
         "failClosed": true
       }
     ]

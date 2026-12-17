@@ -52,3 +52,11 @@ Diagram: [docs/highlight-pipeline.md](./docs/highlight-pipeline.md).
   `git config core.hooksPath .githooks` so `.githooks/pre-push` blocks pushing `main` and refuses
   pushes with a dirty tracked working tree (override only with `CINNABAR_ALLOW_PUSH=1`). Agents
   must not set that override unless the user explicitly asks.
+- PR merges (code): `.claude/settings.json` registers `.claude/hooks/guard-pr-merge.sh` (Claude Code
+  `PreToolUse` on Bash). It asks before anything that merges a PR from the command line: `gh pr merge`
+  in any form (`-R`, `--auto`, inside `bash -c`), `gh api` calls to `/merge`, `mergePullRequest` or
+  auto-merge, and `gh alias`/`gh extension` installs that could hide one. It denies any `git push` that
+  targets `main`/`master`. `permissions` in the same file add `ask` for `gh pr merge` and `gh api`, and
+  deny force-push. The Cursor hook asks on the same merge forms. The user merges PRs in the GitHub UI.
+  These are local guardrails: for a hard stop, also turn on branch protection (required review, no
+  bypass) in the repository settings.
