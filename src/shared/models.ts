@@ -20,6 +20,18 @@ export const exampleModels = (effort: Effort): Record<Slot, string> => {
  */
 export const looksLikeModel = (name: string) => /^~?[a-z0-9][\w.-]*\/[\w.:-]+$/i.test(name.trim());
 
+/**
+ * Whether OpenRouter's answering `model` is the one asked for. It reports the resolved model, without :free and,
+ * for a ~ alias, under the family's current name (~z-ai/glm-latest answers as z-ai/glm-...), so compare the provider
+ * and, for plain names, the model.
+ */
+export function sameModel(answered: string, asked: string): boolean {
+  const base = (m: string) => m.trim().toLowerCase().replace(/^~/, "").replace(/:[\w-]+$/, "");
+  const a = base(answered), q = base(asked);
+  if (asked.trim().startsWith("~")) return a.split("/")[0] === q.split("/")[0];
+  return a === q || a.startsWith(`${q}-`);
+}
+
 /** Suffixes OpenRouter accepts on any model that its list doesn't spell out. */
 const ROUTING_SUFFIX = /:(nitro|floor|online|exacto|thinking|extended)$/i;
 
