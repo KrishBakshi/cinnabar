@@ -79,11 +79,13 @@ examples; write any OpenRouter model name to use it instead. Names are checked a
 written model, `models` is exactly `[primary, backup]`; Effort still sets the reasoning. Built in
 `src/shared/models.ts` and `src/background/models.ts`.
 
-| Effort | Shown as | Main model (from the bench) | Backups |
-|---|---|---|---|
-| Fast | Instant · News and short posts | `particle-ai/particle-1` (F1 0.53, ~6 s) | a second fast model |
-| Balanced | Quick · Most articles | `particle-ai/particle-1` | `nvidia/nemotron-3.5-super-vl` |
-| Thorough | Takes a while · Research and long essays | `nvidia/nemotron-3.5-super-vl` (F1 0.63, ~27 s) | `nvidia/nemotron-3-ultra-550b-a55b` |
+| Effort | Shown as | Main model | Backup | Reasoning |
+|---|---|---|---|---|
+| Fast | Instant · News and short posts | `nvidia/nemotron-3.5-super-vl` | `nvidia/nemotron-3-ultra-550b-a55b` | low |
+| Balanced | Quick · Most articles | `nvidia/nemotron-3.5-super-vl` | `nvidia/nemotron-3-ultra-550b-a55b` | low |
+| Thorough | Takes a while · Research and long essays | `nvidia/nemotron-3.5-super-vl` (F1 0.63, ~27 s) | `nvidia/nemotron-3-ultra-550b-a55b` | medium |
+
+For now every level uses Nemotron; `particle-ai/particle-1` (F1 0.53, ~6 s in the bench) was taken out of the defaults.
 
 The bench (`bench/findings.md`) measured the free (`:free`) variants on 3 articles; pick paid or free
 variants per Effort level, and re-run the bench before locking the table.
@@ -101,5 +103,5 @@ variants per Effort level, and re-run the bench before locking the table.
 - **The user's account must be able to use the models.** Free models need no credit but are rate-limited
   (the free tier allowed 50 requests a day during the bench); paid models need credit. If the main model is
   refused, the backups in the list cover it; if all are refused, show the "Couldn't finish" note.
-- **Model line.** The note's result line names the model that ran (`12 highlights · 5.8 s · particle-1`), taken
+- **Model line.** The note's result line names the model that ran (`12 highlights · 27.0 s · nemotron-3.5-super-vl`), taken
   from the response's `model` field. The Effort cards show speed and use only, no cost.
