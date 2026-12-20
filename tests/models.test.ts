@@ -27,6 +27,12 @@ describe("model fields", () => {
     expect(checkModel("someone/new-model", null)).toBe("unknown");
     expect(modelFor("primary", "someone/new-model", "fast", null)).toBe("someone/new-model");
   });
+  test("~ aliases for a family's latest model are names too", () => {
+    const aliases = new Set(["~z-ai/glm-latest:free", "~z-ai/glm-latest"]);
+    expect(checkModel("~z-ai/glm-latest:free", aliases)).toBe("found");
+    expect(modelFor("primary", "~z-ai/glm-latest:free", "fast", aliases)).toBe("~z-ai/glm-latest:free");
+    expect(checkModel("~~z-ai/glm-latest", aliases)).toBe("malformed");
+  });
   test("the same model twice is sent once", () => {
     expect(modelList("fast", { primary: "openai/gpt-5-mini", backup: "openai/gpt-5-mini" }, known)).toEqual(["openai/gpt-5-mini"]);
   });
