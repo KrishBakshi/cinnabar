@@ -49,7 +49,8 @@ const blockSite = async () => {
 
 /** One request over a kept-alive port; the page pings it so the worker stays awake during long calls. */
 function connect(msg: ToWorker, on: (m: ToPage) => void, onLost: (why: string) => void) {
-  const maxWait = 2 * CONFIG.timeoutMs + CONFIG.retryDelayMs + CONFIG.waitMarginMs;
+  // Catalog fetch, the primary health check, then up to two models, each with one retry.
+  const maxWait = CONFIG.healthMaxMs + 20_000 + 2 * (2 * CONFIG.timeoutMs + CONFIG.retryDelayMs) + CONFIG.waitMarginMs;
   let port: chrome.runtime.Port | null = chrome.runtime.connect({ name: "cinnabar" });
   const stop = () => { clearInterval(ping); clearTimeout(watchdog); const p = port; port = null; p?.disconnect(); };
   const watchdog = window.setTimeout(() => { stop(); onLost("No answer in time."); }, maxWait);

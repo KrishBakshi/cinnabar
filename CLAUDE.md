@@ -9,6 +9,7 @@ with the CSS Custom Highlight API. The README is the public face; this file is f
 ```bash
 bun install
 bun run build       # dist/: bundles every entry with Bun.build, copies static/ and pdf.js assets
+bun run dev         # rebuilds dist/ on every change; Cinnabar and the active tab reload themselves
 bun test            # tests/*.test.ts (bun:test): pure logic, no browser
 bun run typecheck   # tsc --noEmit
 bun run corpus      # article gate over tests/corpus/urls.tsv (network; --group, --refresh, --verbose)
@@ -16,8 +17,13 @@ bun run icons       # redraws static/icons/*.png (checked in; only after changin
 bun run fonts       # downloads the woff2 files into static/fonts/ (checked in)
 ```
 
-After a build, reload Cinnabar at `chrome://extensions` (the circular arrow), then reload the page you test on.
-A content script already on a page keeps the old code until the page reloads.
+Keep `bun run dev` running while you work: it rebuilds on every change to `src/` or `static/`, and the dev build of the
+worker (`src/background/devreload.ts`) polls `http://127.0.0.1:35729/build`, then reloads Cinnabar and the active tab
+of each window. Reload Cinnabar by hand once after starting it (the copy loaded before has no poll). `bun run build`
+leaves the poll out. Self-reload needs Cinnabar loaded with "Load unpacked": an extension loaded with
+`--load-extension` is dropped when it reloads, so headless tests use `bun run build`.
+Without `bun run dev`: after a build, reload Cinnabar at `chrome://extensions` (the circular arrow), then reload the
+page you test on. A content script already on a page keeps the old code until the page reloads.
 
 Before calling a change done: `bun run typecheck`, `bun test`, `bun run build`, and, for anything visible, a look in
 a real browser (see "Testing in a browser").
@@ -27,7 +33,7 @@ a real browser (see "Testing in a browser").
 | Path | What |
 |---|---|
 | `src/background/index.ts` | Service worker: toolbar button and shortcuts, the port protocol, `highlight()`, PDFs via offscreen |
-| `src/background/openrouter.ts` | Request body (`buildBody`), `callModel` with one retry, `testKey` |
+| `src/background/openrouter.ts` | Request body (`buildBody`), primary health check, `readArticle`, `callModel`, `testKey` |
 | `src/background/store.ts` | The Library (result cache), spending tallies, storage size |
 | `src/background/models.ts` | OpenRouter's public model list, cached a day, for checking model names |
 | `src/content/index.ts` | Page script entry: extract, open the port, drive the `Note`; `startPdf` for Chrome's viewer |
@@ -90,14 +96,19 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
 
 ### The model call
 
-- `buildBody` sends `models` (tried in order by OpenRouter), the system prompt, the user message, a strict JSON schema
-  (`RESPONSE_SCHEMA`), `reasoning` from the effort plan (`{ effort, exclude: true }`, or `{ enabled: false }` for none)
-  and `max_tokens: 6000`.
+- `buildBody` sends `models`, the system prompt, the user message, a strict JSON schema (`RESPONSE_SCHEMA`), `reasoning`
+  from the effort plan (`{ effort, exclude: true }`, or `{ enabled: false }` for none) and `max_tokens: 6000`.
 - `models` comes from `modelList()` in `src/shared/models.ts`: the effort plan's whole list when both model fields
-  are empty, otherwise exactly primary and backup, each falling back to the effort's example if the name isn't on
-  OpenRouter. With a name written, the worker loads the catalog (`background/models.ts`); a catalog that can't be
-  fetched means names are used as written.
-- `callModel` tries at most twice: again after `retryDelayMs` for network errors, timeouts, 429 and 5xx; or at once
+  are empty. A written primary with Backup empty falls back to the effort's default model. A backup you
+  wrote is used as written. A name that isn't on OpenRouter falls back to that default. With a name written, the
+  worker loads the catalog (`background/models.ts`). A name the cached list doesn't have is checked against a
+  fresh list once (`catalogIsStale`) before that swap. A catalog that can't be fetched means names are used as written.
+- Before the article is sent, `chooseModel` probes the primary with a tiny request and no article text. The probe
+  must return a completion within `healthMaxMs` (7 s); `healthTargetMs` (5 s) is the expected latency. A failed or
+  slow probe selects the fallback. A 401, 402 or 403 on the probe stops the read. `bun run smoke` runs this check locally.
+- `readArticle` sends the article to the chosen model. If the primary passed the probe and its article call still
+  fails with a model error, the article is sent once to the fallback. The two article calls stay sequential.
+  `callModel` retries the same model once after `retryDelayMs` for a network error, timeout, 429 or 5xx, or at once
   with reasoning off when reasoning used the whole budget (that usage is still added).
 - `validate()` drops picks with unknown numbers, headings, repeats or unknown roles. No picks left is a `bad_reply`.
 - The article is data: the system prompt says to ignore instructions inside it. Keep that line.

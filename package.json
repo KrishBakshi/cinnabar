@@ -6,11 +6,14 @@
   "description": "Cinnabar: marks the lines that matter in any article.",
   "scripts": {
     "build": "bun run scripts/build.ts",
+    "check-dist": "bun run scripts/check-dist.ts",
+    "dev": "bun run scripts/dev.ts",
     "icons": "bun run scripts/icons.ts",
     "fonts": "bun run scripts/fonts.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "corpus": "bun run scripts/corpus.ts"
+    "corpus": "bun run scripts/corpus.ts",
+    "smoke": "bun run scripts/smoke-health.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",

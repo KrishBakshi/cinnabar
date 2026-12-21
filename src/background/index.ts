@@ -8,9 +8,12 @@ import type { Effort, Result, Settings, ToPage, ToWorker } from "../shared/types
 import { canonicalUrl, hostMatches, sha256 } from "../shared/util";
 import { extractJson, validate } from "../shared/validate";
 import { catalog } from "./models";
-import { buildBody, CallError, callModel } from "./openrouter";
-import { modelList, sameModel } from "../shared/models";
+import { buildBody, CallError, readArticle } from "./openrouter";
+import { catalogIsStale, modelList, sameModel } from "../shared/models";
 import { addSpend, cacheGet, cacheKey, cachePut, spent } from "./store";
+import { startDevReload } from "./devreload";
+
+startDevReload();
 
 // ⌘⇧S / Ctrl+Shift+S and the toolbar button: start on this page, or open/fold the note if it already ran.
 chrome.action.onClicked.addListener(async (tab) => {
@@ -105,16 +108,19 @@ const inflight = new Map<string, Promise<Result>>();
 async function request(msg: Extract<ToWorker, { type: "highlight" }>, s: Settings, effort: Effort, url: string, key: string,
   contentHash: string, k: number, models: string[]): Promise<Result> {
   const t0 = Date.now();
-  const reply = await callModel(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models));
-  // OpenRouter moves to the next model in `models` on its own (rate limit, outage) and says so only in `model`.
-  if (models.length > 1 && !sameModel(reply.model, models[0]!)) console.warn("Cinnabar: answered by a backup model", { asked: models, answered: reply.model });
+  // Health check first, then the article goes to one model at a time.
+  const reply = await readArticle(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models), models);
+  // OpenRouter reports the model that answered, which for a `~` alias is the family's current name, not the alias.
+  if (reply.chosen !== models[0] || (models.length > 1 && !sameModel(reply.model, models[0]!))) {
+    console.warn("Cinnabar: answered by the fallback model", { asked: models, chosen: reply.chosen, answered: reply.model });
+  }
   let parsed;
   try { parsed = validate(extractJson(reply.content), msg.lines, k); } catch {
     throw new CallError("bad_reply", "The model's reply was not in the expected format");
   }
   if (!parsed.picks.length) throw new CallError("bad_reply", "The model returned no usable sentences");
   const result: Result = { picks: parsed.picks, gist: parsed.gist, model: reply.model, effort, usage: reply.usage, fromCache: false, ms: Date.now() - t0 };
-  await addSpend(reply.usage.cost);
+  await addSpend(reply.usage.cost + reply.probeCost);
   await cachePut(key, { url, title: msg.title, contentHash, promptVersion: PROMPT_VERSION, effort, model: reply.model, models, picks: result.picks,
     gist: result.gist, usage: result.usage, ms: result.ms, created: Date.now(), lastUsed: Date.now() });
   return result;
@@ -136,8 +142,13 @@ async function highlight(msg: Extract<ToWorker, { type: "highlight" }>, send: (m
   const contentHash = await sha256(`${k}\n${s.wantGist}\n${text}`);
   const key = cacheKey(await sha256(url));
 
-  const written = Boolean(s.primaryModel.trim() || s.backupModel.trim());
-  const models = modelList(effort, { primary: s.primaryModel, backup: s.backupModel }, written ? await catalog() : null);
+  const writtenNames = { primary: s.primaryModel, backup: s.backupModel };
+  const written = Boolean(writtenNames.primary.trim() || writtenNames.backup.trim());
+  // A day-old catalog that predates a `~` alias marks it missing, and `modelList` would send Nemotron instead.
+  // Settings refetches in that case; the read does too, before anything is swapped.
+  let known = written ? await catalog() : null;
+  if (written && catalogIsStale(writtenNames, known)) known = await catalog(true);
+  const models = modelList(effort, writtenNames, known);
   if (written && models[0] !== s.primaryModel.trim() && s.primaryModel.trim()) {
     console.warn("Cinnabar: primary model not found on OpenRouter, using the example", { written: s.primaryModel, using: models[0] });
   }

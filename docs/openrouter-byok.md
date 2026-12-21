@@ -68,15 +68,20 @@ The model is chosen **per request**, in the request body, not by the key:
 { "models": ["<main model>", "<backup 1>", "<backup 2>"], ... }
 ```
 
-OpenRouter tries them in order when one fails or is busy. `buildBody` in `src/background/openrouter.ts`
-sends the list for the chosen Effort level from `EFFORT_PLANS` in `src/shared/config.ts`.
+`buildBody` in `src/background/openrouter.ts` puts the list on the request. Before the article is sent, the
+primary gets a health check of at most 7 seconds. The article goes to the primary if that check passes, otherwise
+to the fallback. If the primary passed the check and its article call still fails, the article is sent once to the
+fallback. The two article calls stay sequential. The list is the chosen Effort level from `EFFORT_PLANS`
+in `src/shared/config.ts`.
 
 **Decision: Effort picks the models, and you can write your own.** Every user picks an **Effort** level (Fast,
 Balanced, Thorough), and Cinnabar maps each level to a model and its backups. Settings › Connection › Models shows
 two fields, Primary and Backup, with that level's first two models as grey examples. Leave them empty to use the
 examples; write any OpenRouter model name to use it instead. Names are checked against OpenRouter's public
 `/api/v1/models` list (no key sent); a name that isn't there falls back to the example for that slot. With a
-written model, `models` is exactly `[primary, backup]`; Effort still sets the reasoning. Built in
+written primary and Backup left empty, the fallback is the Effort level's default model. A backup you
+write is used as written. Before the article is sent, the primary gets a health check of at most 7 seconds.
+The article goes to the primary if that check passes, otherwise to the fallback. Effort still sets the reasoning. Built in
 `src/shared/models.ts` and `src/background/models.ts`.
 
 | Effort | Shown as | Main model | Backup | Reasoning |
