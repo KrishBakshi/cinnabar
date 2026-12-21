@@ -14,20 +14,24 @@ export interface EffortPlan {
   reasoning: Reasoning;
 }
 
-/** From bench/findings.md in highlight-reasoning-extension (free variants, 3 articles). Re-run before release. */
+/**
+ * Nemotron for every level for now: particle-1 was dropped from the defaults. Effort still sets the reasoning.
+ * Free variants; see bench/findings.md in highlight-reasoning-extension and re-run it before release.
+ */
+const NEMOTRON = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"];
+
 export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
   fast: {
     label: "Fast", speed: "Instant", use: "News and short posts",
-    models: ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"], reasoning: "low",
+    models: NEMOTRON, reasoning: "low",
   },
   balanced: {
     label: "Balanced", speed: "Quick", use: "Most articles",
-    models: ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"],
-    reasoning: "low",
+    models: NEMOTRON, reasoning: "low",
   },
   thorough: {
     label: "Thorough", speed: "Takes a while", use: "Research and long essays",
-    models: ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], reasoning: "medium",
+    models: NEMOTRON, reasoning: "medium",
   },
 };
 

@@ -10,6 +10,8 @@ export interface CacheEntry {
   promptVersion: number;
   effort: Effort;
   model: string;
+  /** The `models` list sent to OpenRouter. Missing on entries saved before it was recorded. */
+  models?: string[];
   picks: Pick[];
   gist: string;
   usage: Usage;
@@ -27,10 +29,16 @@ async function readIndex(): Promise<Record<string, number>> {
 
 export const cacheKey = (urlHash: string) => `cache:${urlHash}`;
 
-/** A hit only if the article text, prompt version and effort are unchanged and the entry is not too old. */
-export async function cacheGet(key: string, contentHash: string, promptVersion: number, effort: Effort): Promise<CacheEntry | null> {
+/**
+ * A hit only if the article text, prompt version, effort and models asked for are unchanged and the entry is not too
+ * old. Entries saved before models were recorded match only the Effort level's own list (both model fields empty), so
+ * writing a model in Settings never brings back an answer from the old one.
+ */
+export async function cacheGet(key: string, contentHash: string, promptVersion: number, effort: Effort,
+  models: string[], defaultModels: boolean): Promise<CacheEntry | null> {
   const e = (await chrome.storage.local.get(key))[key] as CacheEntry | undefined;
   if (!e || Date.now() - e.created >= MAX_AGE_MS || e.contentHash !== contentHash || e.promptVersion !== promptVersion || e.effort !== effort) return null;
+  if (e.models ? e.models.join("\n") !== models.join("\n") : !defaultModels) return null;
   e.lastUsed = Date.now();
   await chrome.storage.local.set({ [key]: e, [INDEX]: { ...(await readIndex()), [key]: e.lastUsed } });
   return e;

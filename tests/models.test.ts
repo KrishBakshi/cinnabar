@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildBody } from "../src/background/openrouter";
 import { EFFORT_PLANS } from "../src/shared/config";
-import { checkModel, exampleModels, modelFor, modelList } from "../src/shared/models";
+import { checkModel, exampleModels, modelFor, modelList, sameModel } from "../src/shared/models";
 import { normalize } from "../src/shared/settings";
 
 const known = new Set(["anthropic/claude-haiku-4.5", "openai/gpt-5-mini", ...Object.values(EFFORT_PLANS).flatMap((p) => p.models)]);
@@ -26,6 +26,18 @@ describe("model fields", () => {
     expect(checkModel("openai/gpt-5-mini:nitro", known)).toBe("found");
     expect(checkModel("someone/new-model", null)).toBe("unknown");
     expect(modelFor("primary", "someone/new-model", "fast", null)).toBe("someone/new-model");
+  });
+  test("~ aliases for a family's latest model are names too", () => {
+    const aliases = new Set(["~z-ai/glm-latest:free", "~z-ai/glm-latest"]);
+    expect(checkModel("~z-ai/glm-latest:free", aliases)).toBe("found");
+    expect(modelFor("primary", "~z-ai/glm-latest:free", "fast", aliases)).toBe("~z-ai/glm-latest:free");
+    expect(checkModel("~~z-ai/glm-latest", aliases)).toBe("malformed");
+  });
+  test("a backup answer is told apart from the model asked for", () => {
+    expect(sameModel("z-ai/glm-5.1-20260901:free", "~z-ai/glm-latest:free")).toBe(true);
+    expect(sameModel("nvidia/nemotron-3.5-super-vl:free", "~z-ai/glm-latest:free")).toBe(false);
+    expect(sameModel("openai/gpt-5-mini-2025-08-07", "openai/gpt-5-mini")).toBe(true);
+    expect(sameModel("nvidia/nemotron-3.5-super-vl:free", "particle-ai/particle-1:free")).toBe(false);
   });
   test("the same model twice is sent once", () => {
     expect(modelList("fast", { primary: "openai/gpt-5-mini", backup: "openai/gpt-5-mini" }, known)).toEqual(["openai/gpt-5-mini"]);

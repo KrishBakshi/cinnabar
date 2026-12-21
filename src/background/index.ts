@@ -9,7 +9,7 @@ import { canonicalUrl, hostMatches, sha256 } from "../shared/util";
 import { extractJson, validate } from "../shared/validate";
 import { catalog } from "./models";
 import { buildBody, CallError, callModel } from "./openrouter";
-import { modelList } from "../shared/models";
+import { modelList, sameModel } from "../shared/models";
 import { addSpend, cacheGet, cacheKey, cachePut, spent } from "./store";
 
 // ⌘⇧S / Ctrl+Shift+S and the toolbar button: start on this page, or open/fold the note if it already ran.
@@ -103,11 +103,11 @@ const blockedSites = (s: Settings) => [...s.neverSend, ...(s.blockCommon ? CONFI
 const inflight = new Map<string, Promise<Result>>();
 
 async function request(msg: Extract<ToWorker, { type: "highlight" }>, s: Settings, effort: Effort, url: string, key: string,
-  contentHash: string, k: number): Promise<Result> {
+  contentHash: string, k: number, models: string[]): Promise<Result> {
   const t0 = Date.now();
-  const models = modelList(effort, { primary: s.primaryModel, backup: s.backupModel },
-    s.primaryModel || s.backupModel ? await catalog() : null);
   const reply = await callModel(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models));
+  // OpenRouter moves to the next model in `models` on its own (rate limit, outage) and says so only in `model`.
+  if (models.length > 1 && !sameModel(reply.model, models[0]!)) console.warn("Cinnabar: answered by a backup model", { asked: models, answered: reply.model });
   let parsed;
   try { parsed = validate(extractJson(reply.content), msg.lines, k); } catch {
     throw new CallError("bad_reply", "The model's reply was not in the expected format");
@@ -115,7 +115,7 @@ async function request(msg: Extract<ToWorker, { type: "highlight" }>, s: Setting
   if (!parsed.picks.length) throw new CallError("bad_reply", "The model returned no usable sentences");
   const result: Result = { picks: parsed.picks, gist: parsed.gist, model: reply.model, effort, usage: reply.usage, fromCache: false, ms: Date.now() - t0 };
   await addSpend(reply.usage.cost);
-  await cachePut(key, { url, title: msg.title, contentHash, promptVersion: PROMPT_VERSION, effort, model: reply.model, picks: result.picks,
+  await cachePut(key, { url, title: msg.title, contentHash, promptVersion: PROMPT_VERSION, effort, model: reply.model, models, picks: result.picks,
     gist: result.gist, usage: result.usage, ms: result.ms, created: Date.now(), lastUsed: Date.now() });
   return result;
 }
@@ -136,16 +136,22 @@ async function highlight(msg: Extract<ToWorker, { type: "highlight" }>, send: (m
   const contentHash = await sha256(`${k}\n${s.wantGist}\n${text}`);
   const key = cacheKey(await sha256(url));
 
+  const written = Boolean(s.primaryModel.trim() || s.backupModel.trim());
+  const models = modelList(effort, { primary: s.primaryModel, backup: s.backupModel }, written ? await catalog() : null);
+  if (written && models[0] !== s.primaryModel.trim() && s.primaryModel.trim()) {
+    console.warn("Cinnabar: primary model not found on OpenRouter, using the example", { written: s.primaryModel, using: models[0] });
+  }
+
   if (!msg.force) {
-    const hit = await cacheGet(key, contentHash, PROMPT_VERSION, effort);
+    const hit = await cacheGet(key, contentHash, PROMPT_VERSION, effort, models, !written);
     if (hit) return send({ type: "result", mode, result: { picks: hit.picks, gist: hit.gist, model: hit.model, effort, usage: hit.usage, fromCache: true, ms: hit.ms } });
   }
   if ((await spent()).today.cost >= s.dailyLimitUsd) return fail("over_budget", `Today's limit of $${s.dailyLimitUsd.toFixed(2)} is used up.`);
 
-  const flightKey = `${key}|${contentHash}|${effort}`;
+  const flightKey = `${key}|${contentHash}|${effort}|${models.join(",")}`;
   let job = inflight.get(flightKey);
   if (!job) {
-    job = request(msg, s, effort, url, key, contentHash, k).finally(() => inflight.delete(flightKey));
+    job = request(msg, s, effort, url, key, contentHash, k, models).finally(() => inflight.delete(flightKey));
     inflight.set(flightKey, job);
   }
   send({ type: "status", text: "Reading the article" });
