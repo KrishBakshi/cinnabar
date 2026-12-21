@@ -1,8 +1,13 @@
-/* Builds the unpacked extension into dist/. Load it at chrome://extensions with "Load unpacked". */
+/*
+ * Builds the unpacked extension into dist/. Load it at chrome://extensions with "Load unpacked".
+ * `--dev <port>` (used by scripts/dev.ts) makes the worker poll http://127.0.0.1:<port>/build and reload itself.
+ */
 import { cp, mkdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 const out = "dist";
+const devPort = process.argv.includes("--dev") ? Number(process.argv[process.argv.indexOf("--dev") + 1]) : 0;
+const define = { __DEV_RELOAD__: JSON.stringify(devPort ? `http://127.0.0.1:${devPort}/build` : "") };
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
@@ -19,7 +24,7 @@ const targets = [
 ];
 
 for (const t of targets) {
-  const r = await Bun.build({ entrypoints: [t.entry], target: "browser", format: t.format, minify: true, sourcemap: "none" });
+  const r = await Bun.build({ entrypoints: [t.entry], target: "browser", format: t.format, minify: true, sourcemap: "none", define });
   if (!r.success) {
     for (const log of r.logs) console.error(log);
     process.exit(1);
@@ -37,4 +42,4 @@ await cp(`${pdfjs}/wasm`, `${out}/pdfjs/wasm`, { recursive: true });
 for (const need of ["icons/128.png", "fonts/newsreader-400.woff2"]) {
   if (!existsSync(`${out}/${need}`)) console.warn(`Missing ${need}: run "bun run icons" and "bun run fonts" first.`);
 }
-console.log(`Built ${out}/: ${targets.map((t) => t.name).join(", ")}, manifest.json, options.html, icons, fonts`);
+console.log(`Built ${out}/${devPort ? " (dev: reloads itself)" : ""}: ${targets.map((t) => t.name).join(", ")}, manifest.json, options.html, icons, fonts`);
