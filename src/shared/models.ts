@@ -46,6 +46,18 @@ export function checkModel(name: string, catalog: ReadonlySet<string> | null): C
   return catalog.has(n) || catalog.has(n.replace(ROUTING_SUFFIX, "")) ? "found" : "missing";
 }
 
+/**
+ * True when a name you wrote is absent from a catalog we did load. The worker refetches once in that case: the list
+ * is kept for a day, and a `~` alias added since then would otherwise be swapped for the example before OpenRouter
+ * ever sees it. A catalog of `null` (never fetched) is not stale — the name is tried as written.
+ */
+export function catalogIsStale(written: Record<Slot, string>, catalog: ReadonlySet<string> | null): boolean {
+  return (["primary", "backup"] as const).some((slot) => {
+    const name = written[slot].trim();
+    return Boolean(name) && checkModel(name, catalog) === "missing";
+  });
+}
+
 /** The model a slot actually uses: yours if it's usable, else the example. */
 export function modelFor(slot: Slot, written: string, effort: Effort, catalog: ReadonlySet<string> | null): string {
   const c = checkModel(written, catalog);
@@ -53,11 +65,23 @@ export function modelFor(slot: Slot, written: string, effort: Effort, catalog: R
 }
 
 /**
- * The `models` list sent to OpenRouter, tried in order. With both fields empty it's the Effort level's whole list
- * (which may hold a second backup); with either written, exactly the two shown in Settings.
+ * The fallback kept behind a written primary. The Effort list's first model is the default fallback;
+ * the second is used only when the primary is already that first model.
+ */
+export function defaultFallback(effort: Effort, primary: string): string {
+  const models = EFFORT_PLANS[effort].models;
+  return models.find((m) => m !== primary) ?? models[0]!;
+}
+
+/**
+ * The models for one read, primary first. With both fields empty it's the Effort level's whole list.
+ * A written primary with Backup left empty falls back to the Effort default. A backup you wrote is used as written.
  */
 export function modelList(effort: Effort, written: Record<Slot, string>, catalog: ReadonlySet<string> | null): string[] {
   if (!written.primary.trim() && !written.backup.trim()) return [...EFFORT_PLANS[effort].models];
-  const list = [modelFor("primary", written.primary, effort, catalog), modelFor("backup", written.backup, effort, catalog)];
-  return [...new Set(list)];
+  const primary = modelFor("primary", written.primary, effort, catalog);
+  const backupName = written.backup.trim();
+  const backupCheck = checkModel(backupName, catalog);
+  const backup = backupCheck === "found" || backupCheck === "unknown" ? backupName : defaultFallback(effort, primary);
+  return [...new Set([primary, backup])];
 }

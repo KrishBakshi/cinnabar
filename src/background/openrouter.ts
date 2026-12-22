@@ -1,4 +1,5 @@
 import { CONFIG, EFFORT_PLANS } from "../shared/config";
+import { healthPassed, modelAfterHealth } from "../shared/health";
 import { SYSTEM_PROMPT, userMessage } from "../shared/prompt";
 import { OpenRouterResponse, RESPONSE_SCHEMA } from "../shared/schema";
 import type { Effort, ErrorCode, Line, Reasoning, Usage } from "../shared/types";
@@ -15,9 +16,11 @@ export class CallError extends Error {
 const reasoningFor = (r: Reasoning) => (r === "none" ? { enabled: false } : { effort: r, exclude: true });
 
 /**
- * The model is chosen per request: `models` is tried in order (primary, then backup). By default it's the Effort
- * level's list; `modelList` in src/shared/models.ts swaps in the models you wrote. The key never picks it.
- * Effort always sets the reasoning.
+ * The model is chosen per request. By default `models` is the Effort level's list; `modelList` in src/shared/models.ts
+ * swaps in the models you wrote. The key never picks it. Effort always sets the reasoning.
+ *
+ * Before the article is sent, the primary gets a short health check. The article then goes to one model only:
+ * the primary if that check passed, otherwise the fallback. The two are never asked at the same time.
  */
 export function buildBody(effort: Effort, wantGist: boolean, title: string, lines: Line[], k: number,
   models: string[] = EFFORT_PLANS[effort].models): Record<string, unknown> {
@@ -72,12 +75,17 @@ async function once(apiKey: string, body: Record<string, unknown>, timeoutMs: nu
   const parsed = OpenRouterResponse.safeParse(raw);
   const json = parsed.success ? parsed.data : undefined;
   if (!res.ok) {
-    const err = new CallError("http", `OpenRouter returned ${res.status}: ${json?.error?.message ?? text.slice(0, 200)}`);
+    const err = new CallError("http", `OpenRouter returned ${res.status}: ${providerError(raw, json, text)}`);
     err.status = res.status;
     throw err;
   }
   if (raw === undefined) throw new CallError("network", "OpenRouter's response was incomplete");
   if (!json) throw new CallError("bad_reply", "OpenRouter's response was not in the expected format");
+  if (json.error?.message) {
+    const err = new CallError("http", `OpenRouter returned ${res.status}: ${providerError(raw, json, text)}`);
+    err.status = res.status;
+    throw err;
+  }
   const choice = json.choices[0];
   const content = choice?.message?.content ?? "";
   if (!content && choice?.finish_reason === "length") {
@@ -87,17 +95,138 @@ async function once(apiKey: string, body: Record<string, unknown>, timeoutMs: nu
   return { content, model: json.model ?? String((body.models as string[])[0]), usage: readUsage(json.usage) };
 }
 
+/** OpenRouter's short message is often just "Provider returned error"; the provider text is in metadata.raw. */
+function providerError(raw: unknown, json: OpenRouterResponse | undefined, text: string): string {
+  const meta = raw && typeof raw === "object" && "error" in raw ? (raw as { error?: { metadata?: { raw?: unknown } } }).error?.metadata?.raw : undefined;
+  const detail = typeof meta === "string" && meta.trim() ? meta.trim() : (json?.error?.message ?? text.slice(0, 200));
+  return detail.slice(0, 300);
+}
+
 const retryable = (e: CallError) =>
   e.code === "network" || e.code === "timeout" || (e.code === "http" && (e.status === 429 || (e.status ?? 0) >= 500));
 
-/** At most two attempts: the same request again, or again with reasoning off if reasoning used up the budget. */
-export async function callModel(apiKey: string, body: Record<string, unknown>, timeoutMs = CONFIG.timeoutMs): Promise<Reply> {
+function modelAt(body: Record<string, unknown>, index: number): string | undefined {
+  const models = body.models;
+  if (!Array.isArray(models)) return undefined;
+  const name = models[index];
+  return typeof name === "string" && name ? name : undefined;
+}
+
+/**
+ * The body for one attempt. `backup` is the second name in `models`; reasoning that used the whole budget is sent
+ * again on the same model with reasoning off. The page waits for two calls (`content/index.ts`), so there is no third.
+ */
+export function attemptBody(body: Record<string, unknown>, which: "primary" | "backup", reasoningOff = false): Record<string, unknown> {
+  const name = (which === "backup" ? modelAt(body, 1) : undefined) ?? modelAt(body, 0);
+  const next: Record<string, unknown> = name ? { ...body, models: [name] } : { ...body };
+  if (reasoningOff) next.reasoning = reasoningFor("none");
+  return next;
+}
+
+export interface Health {
+  ok: boolean;
+  ms: number;
+  status?: number;
+  error?: string;
+  cost: number;
+}
+
+const keyFailed = (status?: number) => status === 401 || status === 402 || status === 403;
+
+/**
+ * A short probe of one model. It sends no article text. The call is aborted at `healthMaxMs`, so a stuck
+ * primary cannot hold the read past that limit.
+ */
+export async function probeModel(apiKey: string, model: string, timeoutMs = CONFIG.healthMaxMs): Promise<Health> {
+  const t0 = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    return await once(apiKey, body, timeoutMs);
+    const res = await fetch(CONFIG.endpoint, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
+      body: JSON.stringify({
+        models: [model],
+        messages: [{ role: "user", content: "Reply with the word ok." }],
+        max_tokens: 8,
+        reasoning: { enabled: false },
+      }),
+    });
+    const text = await res.text();
+    const ms = Date.now() - t0;
+    let raw: unknown;
+    try { raw = JSON.parse(text); } catch { /* checked below */ }
+    const parsed = OpenRouterResponse.safeParse(raw);
+    const json = parsed.success ? parsed.data : undefined;
+    const cost = readUsage(json?.usage).cost;
+    if (!res.ok) return { ok: false, ms, status: res.status, error: providerError(raw, json, text), cost };
+    const content = json?.choices[0]?.message?.content ?? "";
+    if (!json || json.error?.message || !content.trim()) {
+      return { ok: false, ms, status: res.status, error: providerError(raw, json, text) || "The health check returned no answer", cost };
+    }
+    return { ok: true, ms, status: res.status, cost };
+  } catch (e) {
+    const ms = Date.now() - t0;
+    const timedOut = (e as Error).name === "AbortError";
+    return { ok: false, ms, error: timedOut ? `No answer within ${Math.round(timeoutMs / 1000)} s` : "Could not reach OpenRouter", cost: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Choose the one model that will read the article. A fallback is used only when the primary health check
+ * fails or takes longer than `healthMaxMs`. With no fallback, the primary is used without a probe.
+ */
+export async function chooseModel(apiKey: string, models: string[]): Promise<{ model: string; cost: number }> {
+  const primary = models[0]!;
+  const fallback = models[1];
+  if (!fallback) return { model: primary, cost: 0 };
+  const health = await probeModel(apiKey, primary);
+  if (keyFailed(health.status)) {
+    const err = new CallError("http", `OpenRouter returned ${health.status}: ${health.error ?? "the key was refused"}`);
+    err.status = health.status;
+    throw err;
+  }
+  const healthy = healthPassed(health.ok, health.ms, CONFIG.healthMaxMs);
+  console.warn("Cinnabar: primary health check", { primary, ok: health.ok, ms: health.ms, status: health.status, error: health.error, targetMs: CONFIG.healthTargetMs, maxMs: CONFIG.healthMaxMs });
+  if (!healthy) console.warn("Cinnabar: primary health check failed, using the fallback", { primary, fallback, ms: health.ms, error: health.error });
+  else if (health.ms > CONFIG.healthTargetMs) console.warn("Cinnabar: primary health check was slow", { primary, ms: health.ms, targetMs: CONFIG.healthTargetMs });
+  return { model: modelAfterHealth(primary, fallback, healthy), cost: health.cost };
+}
+
+/**
+ * Health-check the primary, then send the article to one model. If the primary passed the check and its article
+ * call still fails with a model error, the article is sent once to the fallback. The two article calls stay sequential.
+ */
+export async function readArticle(apiKey: string, body: Record<string, unknown>, models: string[]): Promise<Reply & { chosen: string; probeCost: number }> {
+  const pick = await chooseModel(apiKey, models);
+  try {
+    const reply = await callModel(apiKey, { ...body, models: [pick.model] });
+    return { ...reply, chosen: pick.model, probeCost: pick.cost };
+  } catch (e) {
+    const fallback = models[1];
+    const canFallBack = pick.model === models[0] && !!fallback && e instanceof CallError && !keyFailed(e.status);
+    if (!canFallBack) throw e;
+    console.warn("Cinnabar: primary article call failed, using the fallback", { primary: pick.model, fallback, code: e.code, status: e.status, error: e.message });
+    const reply = await callModel(apiKey, { ...body, models: [fallback] });
+    return { ...reply, chosen: fallback, probeCost: pick.cost };
+  }
+}
+
+/**
+ * One article request to the model `chooseModel` picked. A transient failure is tried once more on that same
+ * model. Reasoning that used the whole budget is retried on that model with reasoning off.
+ */
+export async function callModel(apiKey: string, body: Record<string, unknown>, timeoutMs = CONFIG.timeoutMs): Promise<Reply> {
+  const only = attemptBody(body, "primary");
+  try {
+    return await once(apiKey, only, timeoutMs);
   } catch (e) {
     if (!(e instanceof CallError) || !(e.outOfBudget || retryable(e))) throw e;
     if (!e.outOfBudget) await new Promise((r) => setTimeout(r, CONFIG.retryDelayMs));
-    const reply = await once(apiKey, e.outOfBudget ? { ...body, reasoning: reasoningFor("none") } : body, timeoutMs);
+    const reply = await once(apiKey, e.outOfBudget ? { ...only, reasoning: reasoningFor("none") } : only, timeoutMs);
     if (e.usage) for (const f of ["input", "output", "reasoning", "cached", "cost"] as const) reply.usage[f] += e.usage[f];
     return reply;
   }

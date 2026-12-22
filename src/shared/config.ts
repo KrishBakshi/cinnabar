@@ -55,6 +55,10 @@ export const CONFIG = {
   maxTokens: 6000,
   timeoutMs: 120_000,
   retryDelayMs: 1500,
+  /** A primary health check should finish within this. Over it, the check still passes until healthMaxMs. */
+  healthTargetMs: 5000,
+  /** Hard limit for the primary health check. Past this, the read uses the fallback. */
+  healthMaxMs: 7000,
   keepaliveMs: 20_000,
   waitMarginMs: 15_000,
   /** How many sentences to mark, as a share of the article, per density level. */
