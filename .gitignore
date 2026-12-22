@@ -6,3 +6,5 @@ dist/
 tests/corpus/cache/
 
 .env
+test-results/
+playwright-report/
