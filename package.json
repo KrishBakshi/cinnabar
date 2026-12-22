@@ -11,11 +11,13 @@
     "icons": "bun run scripts/icons.ts",
     "fonts": "bun run scripts/fonts.ts",
     "test": "bun test",
+    "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "corpus": "bun run scripts/corpus.ts",
     "smoke": "bun run scripts/smoke-health.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/bun": "^1.4.4",
     "@types/chrome": "^0.3.7",
     "linkedom": "^0.18.15",

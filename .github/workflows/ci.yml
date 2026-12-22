@@ -1,0 +1,38 @@
+# One job, every static check, on each pull request to main and again on the merge commit:
+# typecheck (the lint gate: strict tsc), unit tests, the build, and a check that dist/ holds every file Chrome loads.
+# The browser run is in e2e.yml; the article corpus stays local because it needs the network.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Unit tests
+        run: bun test
+      - name: Build
+        run: bun run build
+      - name: Check dist/
+        run: bun run check-dist

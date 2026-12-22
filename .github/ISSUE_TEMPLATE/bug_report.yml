@@ -1,0 +1,57 @@
+name: Bug report
+description: Cinnabar did something wrong on a page, a PDF or in Settings.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Never paste your OpenRouter key, or anything from Settings that shows it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Cinnabar did instead.
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page
+      description: A public link to the article or PDF, if you can share one.
+      placeholder: https://example.com/some-article
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Highlights on an article
+        - The tab or the margin note
+        - Automatic mode
+        - PDF in Chrome's viewer
+        - Cinnabar reader
+        - Settings
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and Effort
+      description: From the note's footer or Settings → Connection.
+      placeholder: "e.g. Balanced, nvidia/nemotron-…"
+  - type: input
+    id: versions
+    attributes:
+      label: Cinnabar and Chrome versions
+      description: Cinnabar's version is at chrome://extensions; Chrome's at chrome://version.
+      placeholder: "Cinnabar 0.1.0, Chrome 131.0.6778.86, macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: |
+        Errors from the page's console, or from the service worker (chrome://extensions → Cinnabar → "service worker").
+        Remove anything that looks like a key.
+      render: text

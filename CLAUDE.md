@@ -11,6 +11,7 @@ bun install
 bun run build       # dist/: bundles every entry with Bun.build, copies static/ and pdf.js assets
 bun run dev         # rebuilds dist/ on every change; Cinnabar and the active tab reload themselves
 bun test            # tests/*.test.ts (bun:test): pure logic, no browser
+bun run e2e         # e2e/*.e2e.ts (Playwright): the built dist/ in Chromium, OpenRouter stubbed; build first
 bun run typecheck   # tsc --noEmit
 bun run corpus      # article gate over tests/corpus/urls.tsv (network; --group, --refresh, --verbose)
 bun run icons       # redraws static/icons/*.png (checked in; only after changing the mark)
@@ -25,7 +26,7 @@ leaves the poll out. Self-reload needs Cinnabar loaded with "Load unpacked": an 
 Without `bun run dev`: after a build, reload Cinnabar at `chrome://extensions` (the circular arrow), then reload the
 page you test on. A content script already on a page keeps the old code until the page reloads.
 
-Before calling a change done: `bun run typecheck`, `bun test`, `bun run build`, and, for anything visible, a look in
+Before calling a change done: `bun run typecheck`, `bun test`, `bun run build`, `bun run e2e`, and, for anything visible, a look in
 a real browser (see "Testing in a browser").
 
 ## Layout
@@ -48,6 +49,8 @@ a real browser (see "Testing in a browser").
 | `src/shared/` | TextRank first pass, types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
 | `static/` | `manifest.json`, the HTML shells (settings styles live in `options.html`), icons, fonts |
 | `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts`, `extract.test.ts` (body finding on trimmed real pages, linkedom); `corpus/urls.tsv` (real pages for `bun run corpus`; JavaScript-built pages are rendered in headless Chrome; HTML cached in `corpus/cache/`, gitignored) |
+| `e2e/` | Playwright specs (`*.e2e.ts`, so `bun test` skips them). `fixtures.ts`: Chromium with a temp copy of `dist/`, a local article, OpenRouter stubbed with a call log |
+| `.github/` | `workflows/ci.yml` (typecheck, tests, build, dist check in one job), `workflows/e2e.yml` (Playwright), issue and PR templates |
 | `docs/` | `openrouter-byok.md` (keys, models, cost), `highlight-pipeline.md`, the README banners |
 
 Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `auto.js` (IIFE, because
