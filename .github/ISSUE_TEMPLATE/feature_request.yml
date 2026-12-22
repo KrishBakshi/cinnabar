@@ -1,0 +1,21 @@
+name: Idea or request
+description: Something Cinnabar should do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The reading you were doing and where Cinnabar got in the way or fell short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you picture it working. Rough is fine.
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: Links, screenshots, other tools that do this well.
