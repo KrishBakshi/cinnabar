@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: If you use Cinnabar in your work, please cite it.
+type: software
+title: "Cinnabar: marks the lines that matter in any article"
+authors:
+  - family-names: Bakshi
+    given-names: Krish
+version: 0.1.0
+date-released: 2026-12-23
+license: Apache-2.0
+url: https://www.cinnabar.page
+repository-code: https://github.com/KrishBakshi/cinnabar
