@@ -5,9 +5,9 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "e2e",
+  testDir: "tests/e2e",
   testMatch: "**/*.e2e.ts",
-  globalSetup: "./e2e/global-setup.ts",
+  globalSetup: "./tests/e2e/global-setup.ts",
   // One persistent Chromium profile per test; extensions don't share well across parallel workers.
   workers: 1,
   fullyParallel: false,

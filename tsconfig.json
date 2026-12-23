@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["src", "tests", "scripts", "e2e", "playwright.config.ts"]
+  "include": ["src", "tests", "scripts", "playwright.config.ts"]
 }
