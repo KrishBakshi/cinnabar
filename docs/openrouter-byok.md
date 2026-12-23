@@ -69,7 +69,8 @@ The model is chosen **per request**, in the request body, not by the key:
 ```
 
 `buildBody` in `src/background/openrouter.ts` puts the list on the request. Before the article is sent, the
-primary gets a health check of at most 7 seconds. The article goes to the primary if that check passes, otherwise
+primary gets a health check of at most 7 seconds. It asks only whether the model is generating and sends no reasoning
+setting, so models that always reason pass it. The article goes to the primary if that check passes, otherwise
 to the fallback. If the primary passed the check and its article call still fails, the article is sent once to the
 fallback. The two article calls stay sequential. The list is the chosen Effort level from `EFFORT_PLANS`
 in `src/shared/config.ts`.

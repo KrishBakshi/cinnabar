@@ -66,3 +66,27 @@ test("without a key the note asks you to connect and nothing is sent", async ({ 
   expect(openrouter.probes).toBe(0);
   expect(openrouter.articleCalls).toHaveLength(0);
 });
+
+test("a primary that always reasons reads the article itself", async ({ context, seed, startRead, noteText, openrouter }) => {
+  openrouter.alwaysReason.push("stub/model");
+  await seed(CONNECTED);
+  const page = await context.newPage();
+  await startRead(page);
+
+  await expect.poll(() => noteText(page)).toMatch(done);
+  await expect(page.locator("div[data-cinnabar] .result")).toHaveText(/· model$/);
+  expect(openrouter.probes).toBe(1);
+  expect(openrouter.articleCalls).toEqual([{ models: ["stub/model"] }]);
+});
+
+test("a primary that is down hands the article to the backup", async ({ context, seed, startRead, noteText, openrouter }) => {
+  openrouter.down.push("stub/model");
+  await seed(CONNECTED);
+  const page = await context.newPage();
+  await startRead(page);
+
+  await expect.poll(() => noteText(page)).toMatch(done);
+  await expect(page.locator("div[data-cinnabar] .result")).toHaveText(/· backup$/);
+  expect(openrouter.probes).toBe(1);
+  expect(openrouter.articleCalls).toEqual([{ models: ["stub/backup"] }]);
+});

@@ -115,12 +115,16 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
   worker loads the catalog (`background/models.ts`). A name the cached list doesn't have is checked against a
   fresh list once (`catalogIsStale`) before that swap. A catalog that can't be fetched means names are used as written.
 - Before the article is sent, `chooseModel` probes the primary with a tiny request and no article text. The probe
-  must return a completion within `healthMaxMs` (7 s); `healthTargetMs` (5 s) is the expected latency. A failed or
-  slow probe selects the fallback. A 401, 402 or 403 on the probe stops the read. `bun run smoke` runs this check locally.
+  asks only "is it generating?" (`modelIsUp`): an answer, or reasoning that used up `healthMaxTokens`, within
+  `healthMaxMs` (7 s); `healthTargetMs` (5 s) is the expected latency. Never put a reasoning setting on it: many models
+  can't turn reasoning off and answer 400, which used to skip models that work. A 400 or 422 means the check was
+  refused, so the primary still gets the article. Any other failure, or a slow probe, selects the fallback. A 401, 402
+  or 403 on the probe stops the read. `bun run smoke` runs this check locally (`SMOKE_PRIMARY` picks the model).
 - `readArticle` sends the article to the chosen model. If the primary passed the probe and its article call still
   fails with a model error, the article is sent once to the fallback. The two article calls stay sequential.
   `callModel` retries the same model once after `retryDelayMs` for a network error, timeout, 429 or 5xx, or at once
-  with reasoning off when reasoning used the whole budget (that usage is still added).
+  with reasoning off when reasoning used the whole budget (that usage is still added). A model that refuses to turn
+  it off fails with the first error, and the fallback gets the article.
 - `validate()` drops picks with unknown numbers, headings, repeats or unknown roles. No picks left is a `bad_reply`.
 - The article is data: the system prompt says to ignore instructions inside it. Keep that line.
 
