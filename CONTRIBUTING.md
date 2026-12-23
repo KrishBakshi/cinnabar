@@ -55,7 +55,7 @@ Also:
 ## Writing tests
 
 - Pure logic lives in `src/shared/` with a test in `tests/`.
-- Browser behaviour goes in `e2e/*.e2e.ts`. `e2e/fixtures.ts` gives you a Chromium with Cinnabar loaded, a local
+- Browser behaviour goes in `tests/e2e/*.e2e.ts`. `tests/e2e/fixtures.ts` gives you a Chromium with Cinnabar loaded, a local
   article, a stubbed OpenRouter that records every call, and helpers to seed settings, start a read and read the
   note and the painted highlights.
 
