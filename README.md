@@ -1,9 +1,25 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.webp">
-  <img alt="Cinnabar: marks the lines that matter in any article. A paragraph with its thesis, evidence, reference, definition and takeaway highlighted." src="docs/banner-light.webp">
-</picture>
+<div align="center">
+
+<img src="static/icons/128.png" alt="Cinnabar icon: a white pilcrow on a red square" width="96" height="96">
 
 # Cinnabar
+
+**Marks the lines that matter in any article.**
+
+[Install](#install) · [Connect](#choose-how-it-connects) · [Models and cost](docs/openrouter-byok.md) · [How it works](docs/highlight-pipeline.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/KrishBakshi/cinnabar/issues)
+
+[![CI](https://github.com/KrishBakshi/cinnabar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KrishBakshi/cinnabar/actions/workflows/ci.yml)
+[![E2E](https://github.com/KrishBakshi/cinnabar/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/KrishBakshi/cinnabar/actions/workflows/e2e.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-C23B22)](LICENSE)
+[![Chrome 128 or later](https://img.shields.io/badge/Chrome-128%2B-4285F4?logo=googlechrome&logoColor=white)](#install)
+[![Manifest V3](https://img.shields.io/badge/manifest-V3-555555)](static/manifest.json)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/example-dark.webp">
+  <img alt="A paragraph with its thesis, evidence, reference, definition and takeaway highlighted by Cinnabar." width="720" src="docs/example-light.webp">
+</picture>
+
+</div>
 
 A Chrome extension that marks the lines that matter in an article: the **thesis**, the **evidence**, the
 **references**, the **definitions** and the **takeaways**. A model reads the page, and Cinnabar highlights its

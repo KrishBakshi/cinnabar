@@ -51,7 +51,7 @@ a real browser (see "Testing in a browser").
 | `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts`, `extract.test.ts` (body finding on trimmed real pages, linkedom); `corpus/urls.tsv` (real pages for `bun run corpus`; JavaScript-built pages are rendered in headless Chrome; HTML cached in `corpus/cache/`, gitignored) |
 | `e2e/` | Playwright specs (`*.e2e.ts`, so `bun test` skips them). `fixtures.ts`: Chromium with a temp copy of `dist/`, a local article, OpenRouter stubbed with a call log |
 | `.github/` | `workflows/ci.yml` (typecheck, tests, build, dist check in one job), `workflows/e2e.yml` (Playwright), issue and PR templates |
-| `docs/` | `openrouter-byok.md` (keys, models, cost), `highlight-pipeline.md`, the README banners |
+| `docs/` | `openrouter-byok.md` (keys, models, cost), `highlight-pipeline.md`, the README example image (cropped from the banners) |
 
 Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `auto.js` (IIFE, because
 `chrome.scripting.executeScript` and content scripts need classic scripts), `options.js`, `offscreen.js`,
