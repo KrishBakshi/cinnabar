@@ -44,4 +44,5 @@ Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAU
 
 ## License
 
-[Apache License 2.0](LICENSE).
+Copyright 2026 Krish Bakshi. Licensed under the [Apache License 2.0](LICENSE). Bundled fonts and libraries keep their
+own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

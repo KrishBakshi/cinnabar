@@ -39,6 +39,9 @@ await cp(`${pdfjs}/build/pdf.worker.min.mjs`, `${out}/pdf.worker.min.mjs`);
 await cp(`${pdfjs}/standard_fonts`, `${out}/pdfjs/standard_fonts`, { recursive: true });
 await cp(`${pdfjs}/cmaps`, `${out}/pdfjs/cmaps`, { recursive: true });
 await cp(`${pdfjs}/wasm`, `${out}/pdfjs/wasm`, { recursive: true });
+// Licenses travel with the build. pdf.js's fonts, cmaps and wasm carry theirs in the folders above, ours in fonts/.
+for (const file of ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]) await cp(file, `${out}/${file}`);
+for (const pkg of ["pdfjs-dist", "zod"]) await cp(`node_modules/${pkg}/LICENSE`, `${out}/licenses/${pkg}.txt`);
 for (const need of ["icons/128.png", "fonts/newsreader-400.woff2"]) {
   if (!existsSync(`${out}/${need}`)) console.warn(`Missing ${need}: run "bun run icons" and "bun run fonts" first.`);
 }

@@ -57,6 +57,10 @@ Build outputs (`scripts/build.ts`): `background.js` (ESM), `content.js` and `aut
 `chrome.scripting.executeScript` and content scripts need classic scripts), `options.js`, `offscreen.js`,
 `reader.js` (ESM). Add a new entry to `targets` there.
 
+The build also copies `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the licenses of bundled packages into `dist/`.
+When you add a runtime dependency or a font, add its license to `build.ts` (or `static/fonts/`), `check-dist.ts` and
+`THIRD_PARTY_NOTICES.md`.
+
 ## How a read works
 
 1. **Start.** The toolbar button or ⌘⇧S runs `chrome.action.onClicked` in the worker, which injects `content.js`. If
