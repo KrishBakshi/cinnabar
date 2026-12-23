@@ -71,6 +71,26 @@ export interface Settings {
   theme: Theme;
 }
 
+/** What a page script may know (`toPageSettings`). Never the key, the Cloud token or the models. */
+export interface PageSettings {
+  /** A key is saved. The key itself never reaches a page. */
+  connected: boolean;
+  when: Settings["when"];
+  effort: Settings["effort"];
+  density: Settings["density"];
+  roles: Settings["roles"];
+  autoSites: Settings["autoSites"];
+  neverSend: Settings["neverSend"];
+  blockCommon: Settings["blockCommon"];
+}
+
+/** One-off questions from a page script to the worker, answered with `sendMessage`. */
+export type PageRequest =
+  | { type: "page_settings" }
+  | { type: "set_effort"; effort: Effort }
+  | { type: "never_send_host"; host: string }
+  | { type: "answer_auto_site"; host: string; allowed: boolean };
+
 export type ErrorCode =
   | "no_key" | "never_send" | "over_budget" | "network" | "timeout" | "http" | "bad_reply" | "too_long";
 

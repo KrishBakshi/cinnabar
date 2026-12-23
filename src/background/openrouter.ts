@@ -1,3 +1,4 @@
+import { hideKeys, keyFetch } from "./keyfetch";
 import { CONFIG, EFFORT_PLANS } from "../shared/config";
 import { healthPassed, modelAfterHealth } from "../shared/health";
 import { SYSTEM_PROMPT, userMessage } from "../shared/prompt";
@@ -56,10 +57,10 @@ async function once(apiKey: string, body: Record<string, unknown>, timeoutMs: nu
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response, text: string;
   try {
-    res = await fetch(CONFIG.endpoint, {
+    res = await keyFetch(apiKey, CONFIG.endpoint, {
       method: "POST",
       signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
+      headers: { "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
       body: JSON.stringify(body),
     });
     text = await res.text(); // inside the timeout: the body arrives only when the model has finished
@@ -98,8 +99,8 @@ async function once(apiKey: string, body: Record<string, unknown>, timeoutMs: nu
 /** OpenRouter's short message is often just "Provider returned error"; the provider text is in metadata.raw. */
 function providerError(raw: unknown, json: OpenRouterResponse | undefined, text: string): string {
   const meta = raw && typeof raw === "object" && "error" in raw ? (raw as { error?: { metadata?: { raw?: unknown } } }).error?.metadata?.raw : undefined;
-  const detail = typeof meta === "string" && meta.trim() ? meta.trim() : (json?.error?.message ?? text.slice(0, 200));
-  return detail.slice(0, 300);
+  const detail = typeof meta === "string" && meta.trim() ? meta.trim() : (json?.error?.message ?? text);
+  return hideKeys(detail).slice(0, 300); // blank first: a cut could leave part of a key
 }
 
 const retryable = (e: CallError) =>
@@ -142,10 +143,10 @@ export async function probeModel(apiKey: string, model: string, timeoutMs = CONF
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(CONFIG.endpoint, {
+    const res = await keyFetch(apiKey, CONFIG.endpoint, {
       method: "POST",
       signal: ctrl.signal,
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
+      headers: { "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
       body: JSON.stringify({
         models: [model],
         messages: [{ role: "user", content: "Reply with the word ok." }],
@@ -236,7 +237,7 @@ export async function callModel(apiKey: string, body: Record<string, unknown>, t
 export async function testKey(apiKey: string): Promise<{ ok: boolean; label?: string; remaining?: number | null; message?: string }> {
   for (const url of ["https://openrouter.ai/api/v1/key", "https://openrouter.ai/api/v1/auth/key"]) {
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(10_000) });
+      const res = await keyFetch(apiKey, url, { signal: AbortSignal.timeout(10_000) });
       if (res.status === 404) continue;
       if (!res.ok) return { ok: false, message: res.status === 401 ? "OpenRouter doesn't recognise this key." : `OpenRouter returned ${res.status}.` };
       const j = (await res.json()) as { data?: { label?: string; limit_remaining?: number | null } };

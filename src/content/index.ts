@@ -5,13 +5,13 @@
  */
 import { KIND_LABEL, PDF_LINE, type Kind } from "../shared/classify";
 import { CONFIG } from "../shared/config";
-import { loadSettings, saveSettings } from "../shared/settings";
 import type { Effort, ErrorCode, Line, ToPage, ToWorker } from "../shared/types";
 import { targetCount } from "../shared/prompt";
 import { textrank } from "../shared/textrank";
 import { siteAnswer, siteKey } from "../shared/util";
 import { extract, findBody, isArticle, type PageLine } from "./extract";
 import { Note, type Attention, type Handlers } from "./note";
+import { answerAutoSite, neverSendHost, pageSettings, setEffort } from "./settings";
 import { fontFaces } from "./tokens";
 
 declare global {
@@ -37,15 +37,8 @@ const send = (msg: ToWorker) => {
   setTimeout(() => p.disconnect(), 500);
 };
 const openSettings = (section: string) => send({ type: "open_options", section });
-const rememberSite = async (yes: boolean) => {
-  const s = await loadSettings();
-  await saveSettings({ autoSites: { ...s.autoSites, [siteKey(location.hostname)]: yes } });
-};
-const blockSite = async () => {
-  const host = siteKey(location.hostname);
-  const s = await loadSettings();
-  if (!s.neverSend.includes(host)) await saveSettings({ neverSend: [...s.neverSend, host] });
-};
+const rememberSite = (yes: boolean) => answerAutoSite(siteKey(location.hostname), yes);
+const blockSite = () => neverSendHost(siteKey(location.hostname));
 
 /** One request over a kept-alive port; the page pings it so the worker stays awake during long calls. */
 function connect(msg: ToWorker, on: (m: ToPage) => void, onLost: (why: string) => void) {
@@ -70,7 +63,7 @@ async function start() {
   const lines: PageLine[] = body ? extract(body) : [];
   if (auto && !isArticle(lines)) return; // Automatic never shows "nothing to mark"
   ensureFonts();
-  const settings = await loadSettings();
+  const settings = await pageSettings();
   const title = document.querySelector<HTMLMetaElement>('meta[property="og:title"]')?.content || document.title;
 
   let stop = () => {};
@@ -81,7 +74,7 @@ async function start() {
     remove: destroy,
     neverOnSite: async () => { await blockSite(); destroy(); },
     openSettings,
-    setDefaultEffort: (e) => void saveSettings({ effort: e }),
+    setDefaultEffort: (e) => void setEffort(e),
     accept: () => { note.reading(); run(); },
     answerSite: async (yes) => {
       await rememberSite(yes);
@@ -124,7 +117,7 @@ async function start() {
  */
 async function startPdf(auto: boolean) {
   ensureFonts();
-  const settings = await loadSettings();
+  const settings = await pageSettings();
   const url = location.href;
   let stop = () => {};
   let info = { pages: 0, kind: "other" as Kind };
@@ -143,7 +136,7 @@ async function startPdf(auto: boolean) {
     remove: destroy,
     neverOnSite: async () => { await blockSite(); destroy(); },
     openSettings,
-    setDefaultEffort: (e) => void saveSettings({ effort: e }),
+    setDefaultEffort: (e) => void setEffort(e),
     accept: () => read(),
     answerSite: async (yes) => {
       await rememberSite(yes);

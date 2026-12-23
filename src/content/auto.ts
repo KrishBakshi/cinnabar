@@ -8,12 +8,11 @@
  */
 import { AUTO_KINDS, decide } from "../shared/classify";
 import { CONFIG } from "../shared/config";
-import { connectionReady } from "../shared/connection";
-import { loadSettings } from "../shared/settings";
 import type { ToWorker } from "../shared/types";
 import { hostMatches, siteAnswer } from "../shared/util";
 import { extract, findBody, isArticle } from "./extract";
 import { pageFeatures } from "./features";
+import { pageSettings } from "./settings";
 
 export type AutoMode = "read" | "ask" | "offer" | "pdf";
 
@@ -46,8 +45,8 @@ function hand(mode: AutoMode, kind?: string, confidence?: number) {
 async function arm() {
   if (window.top !== window || window.__cinnabar || window.__cinnabarAutoArmed) return;
   window.__cinnabarAutoArmed = true;
-  const s = await loadSettings();
-  if (s.when !== "auto" || !connectionReady(s)) return; // not connected: stay quiet, ⌘⇧S explains
+  const s = await pageSettings();
+  if (s.when !== "auto" || !s.connected) return; // not connected: stay quiet, ⌘⇧S explains
   if (hostMatches(location.hostname, [...s.neverSend, ...(s.blockCommon ? CONFIG.commonPrivate : [])])) return;
   const answer = siteAnswer(s.autoSites, location.hostname);
   if (answer === false) return;

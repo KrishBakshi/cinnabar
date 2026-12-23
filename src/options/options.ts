@@ -174,7 +174,7 @@ function connection(): string {
       <span class="serif" style="font-size:17px">${title}</span></span><span class="badge">${badge}</span><span class="small">${desc}</span></span><span class="dot"></span></span></button>`;
   const cloudOff = !CONFIG.cloudEnabled;
   const modes = `<div class="cards">${modeCard("Cinnabar Cloud", cloudOff ? "Coming soon" : "Cloud", "We run the models for you. Sign in, nothing to set up.", s.mode === "cloud", ICON.cloud, cloudOff)}
-    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key never leaves this browser.", s.mode === "byok", ICON.key, false)}</div>`;
+    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key is stored in this browser and sent only to OpenRouter.", s.mode === "byok", ICON.key, false)}</div>`;
   const st = keyStatus.kind === "idle"
     ? (s.apiKey ? `<span class="status"><i></i>Key saved · not checked yet</span>` : `<span class="status"><i></i>No key yet</span>`)
     : `<span class="status ${keyStatus.kind === "ok" ? "ok" : keyStatus.kind === "bad" ? "bad" : ""}"><i></i>${esc(keyStatus.text)}</span>`;
@@ -266,7 +266,7 @@ function checkSoon(slot: Slot) {
 function privacy(): string {
   const sent = `<div class="note-box"><span style="color:var(--acc);display:inline-flex;padding-top:2px">${svg(ICON.lock, 18)}</span>
       <div style="display:flex;flex-direction:column;gap:4px"><span class="serif" style="font-size:17px">What leaves your browser</span>
-      <p class="small">Only the article’s sentences, its title and address: when you press the button, or by itself on sites you allowed in Automatic. Never cookies, forms, passwords or the page’s HTML.</p></div></div>`
+      <p class="small">Only the article’s sentences, its title and address: when you press the button, or by itself on sites you allowed in Automatic. Never cookies, forms, passwords or the page’s HTML. Your key goes only to OpenRouter, never to the pages you read.</p></div></div>`
     + row("Where it goes", "Your own key: OpenRouter and the model provider behind the Effort level you chose.", "")
     + row("Saved articles", "Your Library is stored only in this browser.", `<a class="btn quiet" href="#library">Library</a>`)
     + row("Share corrections", "When you hide or fix a highlight, send it anonymously to improve the presets.", toggle("shareCorrections", s.shareCorrections, "Share corrections"));

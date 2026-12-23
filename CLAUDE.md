@@ -35,12 +35,15 @@ a real browser (see "Testing in a browser").
 |---|---|
 | `src/background/index.ts` | Service worker: toolbar button and shortcuts, the port protocol, `highlight()`, PDFs via offscreen |
 | `src/background/openrouter.ts` | Request body (`buildBody`), primary health check, `readArticle`, `callModel`, `testKey` |
+| `src/background/keyfetch.ts` | The only code that sends the key, and only to OpenRouter |
+| `src/background/pagesettings.ts` | Closes storage to page scripts and answers their settings questions |
 | `src/background/store.ts` | The Library (result cache), spending tallies, storage size |
 | `src/background/models.ts` | OpenRouter's public model list, cached a day, for checking model names |
 | `src/content/index.ts` | Page script entry: extract, open the port, drive the `Note`; `startPdf` for Chrome's viewer |
 | `src/content/note.ts` | The tab, the margin note, highlight painting, hover labels, keyboard (Esc, J/K) |
 | `src/content/extract.ts` | Finds the article body and splits it into `PageLine`s (sentence text plus a DOM `Range`) |
 | `src/content/auto.ts` | Automatic mode, on every page via the manifest; injects nothing until you are reading |
+| `src/content/settings.ts` | Settings for page scripts, asked of the worker, without the key |
 | `src/content/features.ts` | Page features for the classifier |
 | `src/content/tokens.ts` | Colour tokens: `LIGHT`, `DARK`, `CHROME_PDF`; `pageTokens()` picks one; font faces |
 | `src/offscreen/` | pdf.js in an offscreen document: text of a PDF for the worker |
@@ -139,7 +142,16 @@ major cut). Update the tests in `tests/logic.test.ts`.
 `canonicalUrl()` lowercases the host, strips `www.`, the hash, trailing slashes and tracking parameters, and sorts the
 rest, so one article reached by different links shares one entry. PDF parts use `chunkUrl(url, n)`.
 
-The API key lives only in `settings.apiKey` in this browser. Never log it or send it anywhere but OpenRouter.
+The API key lives only in `settings.apiKey` in this browser and is sent only to OpenRouter. Four rules hold that, and
+`tests/key.test.ts` and `tests/e2e/key.e2e.ts` check them:
+
+- **Pages never get it.** The worker closes `chrome.storage.local` to content scripts (`setAccessLevel`). `src/content/`
+  must not use `chrome.storage` or `loadSettings`; it asks the worker through `src/content/settings.ts`, which gets
+  `toPageSettings()`: named fields, no secrets.
+- **One way out.** Only `keyFetch()` (`src/background/keyfetch.ts`) puts the key on a request. It refuses any origin but
+  `https://openrouter.ai` and refuses redirects.
+- **Never shown or logged.** Provider errors pass through `hideKeys()`. Settings shows only the start and last four characters.
+- **Say it exactly.** The key does go to OpenRouter, so never write that it "never leaves this browser".
 
 ### BYOK vs Cinnabar Cloud
 
