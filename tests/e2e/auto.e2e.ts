@@ -46,7 +46,7 @@ test("on a new site it asks first, then remembers the answer and keeps the key",
   // Clicked from the page's side: the note may be folded into its tab.
   await page.locator("div[data-cinnabar] [data-act=site-yes]").dispatchEvent("click");
   await expect.poll(() => noteText(page), { timeout: 10_000 }).toMatch(/\d+ highlights/);
-  const saved = await worker.evaluate(async () => (await chrome.storage.local.get("settings")).settings as { autoSites: Record<string, boolean>; apiKey: string });
+  const saved = await worker.evaluate(async () => (await chrome.storage.local.get("settings")).settings as { autoSites: Record<string, boolean>; sealed: Record<string, unknown> });
   expect(saved.autoSites).toEqual({ [HOST]: true });
-  expect(saved.apiKey).toBe(CONNECTED.apiKey);
+  expect(Object.keys(saved.sealed)).toEqual(["apiKey"]);
 });

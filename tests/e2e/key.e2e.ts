@@ -34,9 +34,9 @@ test("the key goes to OpenRouter's header and nowhere else", async ({ context, w
   await expect(settings.locator("main")).toContainText("Connected");
   expect(await settings.content()).not.toContain(KEY);
 
-  // Stored once, in settings: not in the Library, spending or model list.
+  // Nowhere in storage in the clear: not in settings, the Library, spending or the model list.
   const holders = await worker.evaluate(async (k) => Object.entries(await chrome.storage.local.get(null)).filter(([, v]) => JSON.stringify(v).includes(k)).map(([n]) => n), KEY);
-  expect(holders).toEqual(["settings"]);
+  expect(holders).toEqual([]);
 
   await Promise.all(jobs);
   expect(leaks).toEqual([]);
@@ -54,12 +54,15 @@ test("a page's process can't read the key, only settings without it", async ({ c
     const [r] = await chrome.scripting.executeScript({ target: { tabId: tab!.id! }, func: async () => {
       const read = await chrome.storage.local.get(null).then((v) => JSON.stringify(v), () => "denied");
       const write = await chrome.storage.local.set({ settings: {} }).then(() => "written", () => "denied");
-      return { read, write, settings: JSON.stringify(await chrome.runtime.sendMessage({ type: "page_settings" })) };
+      return { read, write, settings: JSON.stringify(await chrome.runtime.sendMessage({ type: "page_settings" })),
+        // Asking made the worker encrypt the key and rewrite storage: still closed afterwards.
+        after: await chrome.storage.local.get(null).then((v) => JSON.stringify(v), () => "denied") };
     } });
     return r!.result!;
   }, articleUrl);
   expect(seen.read).toBe("denied");
   expect(seen.write).toBe("denied");
+  expect(seen.after).toBe("denied");
   expect(seen.settings).toContain('"connected":true');
   expect(seen.settings).not.toContain("CANARY");
 });
@@ -77,7 +80,7 @@ test("an OpenRouter error that repeats the key doesn't show or log it", async ({
   expect(logs.join("\n")).not.toContain(KEY);
 });
 
-test("Never show on this site and the effort still save from the page", async ({ context, worker, seed, articleUrl }) => {
+test("Never show on this site and the effort still save from the page", async ({ context, worker, seed, articleUrl, extensionId }) => {
   await seed({ ...CONNECTED, apiKey: KEY });
   const page = await context.newPage();
   await page.goto(articleUrl, { waitUntil: "domcontentloaded" });
@@ -90,5 +93,9 @@ test("Never show on this site and the effort still save from the page", async ({
     } });
     return (await chrome.storage.local.get("settings")).settings as Record<string, unknown>;
   }, articleUrl);
-  expect(saved).toMatchObject({ neverSend: ["example.com"], autoSites: { "aeon.co": true }, effort: "thorough", apiKey: KEY });
+  expect(saved).toMatchObject({ neverSend: ["example.com"], autoSites: { "aeon.co": true }, effort: "thorough" });
+  // The page can't replace the key: Settings still shows the end of yours.
+  const settings = await context.newPage();
+  await settings.goto(`chrome-extension://${extensionId}/options.html#connection`);
+  await expect(settings.locator("#key")).toHaveAttribute("placeholder", /cdef$/);
 });

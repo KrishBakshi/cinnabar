@@ -174,7 +174,7 @@ function connection(): string {
       <span class="serif" style="font-size:17px">${title}</span></span><span class="badge">${badge}</span><span class="small">${desc}</span></span><span class="dot"></span></span></button>`;
   const cloudOff = !CONFIG.cloudEnabled;
   const modes = `<div class="cards">${modeCard("Cinnabar Cloud", cloudOff ? "Coming soon" : "Cloud", "We run the models for you. Sign in, nothing to set up.", s.mode === "cloud", ICON.cloud, cloudOff)}
-    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key is stored in this browser and sent only to OpenRouter.", s.mode === "byok", ICON.key, false)}</div>`;
+    ${modeCard("Your OpenRouter key", "BYOK", "Use your own OpenRouter account. Your key is stored encrypted in this browser and sent only to OpenRouter.", s.mode === "byok", ICON.key, false)}</div>`;
   const st = keyStatus.kind === "idle"
     ? (s.apiKey ? `<span class="status"><i></i>Key saved · not checked yet</span>` : `<span class="status"><i></i>No key yet</span>`)
     : `<span class="status ${keyStatus.kind === "ok" ? "ok" : keyStatus.kind === "bad" ? "bad" : ""}"><i></i>${esc(keyStatus.text)}</span>`;
