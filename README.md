@@ -6,18 +6,13 @@
 
 **Marks the lines that matter in any article.**
 
-[Install](#install) · [Connect](#choose-how-it-connects) · [Models and cost](docs/openrouter-byok.md) · [How it works](docs/highlight-pipeline.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/KrishBakshi/cinnabar/issues)
+[Install](#install) · [Connect](#choose-how-it-connects) · [How it works](docs/highlight-pipeline.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/KrishBakshi/cinnabar/issues)
 
 [![CI](https://github.com/KrishBakshi/cinnabar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KrishBakshi/cinnabar/actions/workflows/ci.yml)
 [![E2E](https://github.com/KrishBakshi/cinnabar/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/KrishBakshi/cinnabar/actions/workflows/e2e.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-C23B22)](LICENSE)
 [![Chrome 128 or later](https://img.shields.io/badge/Chrome-128%2B-4285F4?logo=googlechrome&logoColor=white)](#install)
 [![Manifest V3](https://img.shields.io/badge/manifest-V3-555555)](static/manifest.json)
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/example-dark.webp">
-  <img alt="A paragraph with its thesis, evidence, reference, definition and takeaway highlighted by Cinnabar." width="720" src="docs/example-light.webp">
-</picture>
 
 </div>
 
@@ -31,6 +26,15 @@ picks in place.
 - **PDFs too.** In Chrome's PDF viewer it gives the gist, and Cinnabar reader draws the highlights on the PDF.
 - **Yours to control.** Choose the model and the effort, set a daily spending limit, and keep a Library of
   everything it has read. Only the article's sentences leave your browser, sent to the model you chose.
+
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/example-dark.webp">
+  <img alt="A paragraph with its thesis, evidence, reference, definition and takeaway highlighted by Cinnabar." width="720" src="docs/example-light.webp">
+</picture>
+
+</div>
 
 ## Choose how it connects
 
@@ -57,6 +61,21 @@ bun run build
 | ⌘⇧X / Ctrl+Shift+X | Remove Cinnabar from the page |
 
 Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). How the key and models work: [docs/openrouter-byok.md](docs/openrouter-byok.md).
+
+## Citation
+
+If you use Cinnabar in your work, please cite it:
+
+```bibtex
+@software{bakshi_cinnabar_2026,
+  author  = {Bakshi, Krish},
+  title   = {Cinnabar: marks the lines that matter in any article},
+  year    = {2026},
+  version = {0.1.0},
+  license = {Apache-2.0},
+  url     = {https://github.com/KrishBakshi/cinnabar}
+}
+```
 
 ## License
 
