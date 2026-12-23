@@ -2,6 +2,7 @@
   "name": "cinnabar-extension",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Cinnabar: marks the lines that matter in any article.",
   "scripts": {

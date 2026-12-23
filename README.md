@@ -41,3 +41,7 @@ bun run build
 | ⌘⇧X / Ctrl+Shift+X | Remove Cinnabar from the page |
 
 Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md). How the key and models work: [docs/openrouter-byok.md](docs/openrouter-byok.md).
+
+## License
+
+[Apache License 2.0](LICENSE).
