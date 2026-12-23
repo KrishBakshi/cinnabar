@@ -1,7 +1,12 @@
-/** Settings live in chrome.storage.local under one key; missing fields fall back to these defaults. */
+/**
+ * Settings live in chrome.storage.local under one key; missing fields fall back to these defaults. The secrets in them
+ * (`apiKey`, `cloudToken`) are stored encrypted, under `sealed`, and only exist in the clear in memory.
+ */
 import { applyConnectionPatch, reconcileConnection } from "./connection";
 import { EFFORTS, ROLES, type Settings } from "./types";
 import { parseSiteInput } from "./util";
+import { finishRewrite, rewriteStorage } from "./rewrite";
+import { seal, unseal, type Sealed } from "./vault";
 
 export const DEFAULT_SETTINGS: Settings = {
   mode: "byok",
@@ -54,18 +59,75 @@ function storedMode(raw: unknown): string | undefined {
   return raw && typeof raw === "object" ? (raw as Settings).mode : undefined;
 }
 
-export async function loadSettings(): Promise<Settings> {
-  const raw = (await chrome.storage.local.get(KEY))[KEY];
-  const s = normalize(raw);
-  if (storedMode(raw) !== s.mode) await chrome.storage.local.set({ [KEY]: s });
-  return s;
+const SECRETS = ["apiKey", "cloudToken"] as const;
+type Secret = (typeof SECRETS)[number];
+type Stored = Omit<Settings, Secret> & { sealed: Partial<Record<Secret, Sealed>> };
+
+const readRaw = async () => (await chrome.storage.local.get(KEY))[KEY] as (Partial<Settings> & Partial<Stored>) | undefined;
+
+/** The stored object with its secrets opened. One that can't be opened reads as empty: Cinnabar asks you to connect. */
+async function open(raw: Awaited<ReturnType<typeof readRaw>>): Promise<Settings> {
+  const clear: Partial<Settings> = { ...raw };
+  for (const f of SECRETS) {
+    const box = raw?.sealed?.[f];
+    if (clear[f] || !box) continue;
+    try { clear[f] = await unseal(f, box); } catch (e) { console.warn("Cinnabar: could not open a stored key", { field: f, error: (e as Error)?.name }); }
+  }
+  delete (clear as Partial<Stored>).sealed;
+  return normalize(clear);
 }
 
-export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-  const cur = await loadSettings();
-  const next = normalize({ ...cur, ...applyConnectionPatch(patch) });
-  await chrome.storage.local.set({ [KEY]: next });
-  return next;
+/** Never writes a secret in the clear: if sealing fails, nothing is saved. `keep` holds boxes that didn't change. */
+async function write(s: Settings, keep: Stored["sealed"], hadClear = false): Promise<void> {
+  const { apiKey, cloudToken, ...rest } = s;
+  const secrets = { apiKey, cloudToken };
+  const sealed: Stored["sealed"] = {};
+  for (const f of SECRETS) {
+    const box = keep[f] ?? (secrets[f] ? await seal(f, secrets[f]) : undefined);
+    if (box) sealed[f] = box;
+  }
+  await chrome.storage.local.set({ [KEY]: { ...rest, sealed } satisfies Stored });
+  if (hadClear) await rewriteStorage();
+}
+
+/** Reads and writes take turns, across the worker, Settings and the reader, so none undoes another's change. */
+const locked = <T>(job: () => Promise<T>) => navigator.locks.request("cinnabar-settings", job) as Promise<T>;
+
+/** Run when the worker starts: completes a rewrite that Chrome closing cut short. */
+export const recoverSettings = () => locked(finishRewrite);
+
+const hasClearSecret = (raw: Partial<Settings> | undefined) => SECRETS.some((f) => raw?.[f] !== undefined);
+
+export async function loadSettings(): Promise<Settings> {
+  // Waits for a rewrite in progress: for a moment, storage is empty.
+  let raw = await navigator.locks.request("cinnabar-settings", { mode: "shared" }, readRaw) as Awaited<ReturnType<typeof readRaw>>;
+  if (!raw) { await recoverSettings(); raw = await readRaw(); } // a new install, or a rewrite Chrome closing cut short
+  const s = await open(raw);
+  if (!raw || (!hasClearSecret(raw) && storedMode(raw) === s.mode)) return s;
+  // A key saved by 0.1.0 is in the clear: seal it now. Also repairs a mode this build doesn't have.
+  return locked(async () => {
+    const now = await readRaw();
+    const fixed = await open(now);
+    const keep = { ...now?.sealed };
+    for (const f of SECRETS) if (now?.[f]) delete keep[f]; // the clear one is newer
+    await write(fixed, keep, SECRETS.some((f) => now?.[f]));
+    return fixed;
+  });
+}
+
+/** Give a function when the change builds on what is stored (adding to a list): it sees the latest, inside the lock. */
+export async function saveSettings(patch: Partial<Settings> | ((now: Settings) => Partial<Settings>)): Promise<Settings> {
+  return locked(async () => {
+    const raw = await readRaw();
+    const now = await open(raw);
+    const changes = applyConnectionPatch(typeof patch === "function" ? patch(now) : patch);
+    const next = normalize({ ...now, ...changes });
+    // An untouched secret keeps its box, even one that can't be opened right now.
+    const keep = { ...raw?.sealed };
+    for (const f of SECRETS) if (f in changes || raw?.[f]) delete keep[f];
+    await write(next, keep, SECRETS.some((f) => raw?.[f]));
+    return next;
+  });
 }
 
 export const SETTINGS_KEY = KEY;

@@ -51,6 +51,7 @@ a real browser (see "Testing in a browser").
 | `src/options/` | Settings page (`options.ts`, one file, string templates) and the OpenRouter OAuth PKCE sign-in |
 | `src/shared/` | TextRank first pass, types and messages, `CONFIG` and `EFFORT_PLANS`, settings, prompt, schema and reply checks, classifier, model choice, PDF sentences, utilities |
 | `static/` | `manifest.json`, the HTML shells (settings styles live in `options.html`), icons, fonts |
+| `src/shared/vault.ts`, `rewrite.ts` | Encryption of stored secrets; one-time cleanup of a key 0.1.0 stored in the clear |
 | `tests/` | `logic.test.ts` (prompt, validation, settings, URLs, OAuth), `auto.test.ts` (classifier, sites, PDF text), `models.test.ts`, `extract.test.ts` (body finding on trimmed real pages, linkedom); `corpus/urls.tsv` (real pages for `bun run corpus`; JavaScript-built pages are rendered in headless Chrome; HTML cached in `corpus/cache/`, gitignored) |
 | `tests/e2e/` | Playwright specs (`*.e2e.ts`, so `bun test` skips them). `fixtures.ts`: Chromium with a temp copy of `dist/`, a local article, OpenRouter stubbed with a call log |
 | `.github/` | `workflows/ci.yml` (typecheck, tests, build, dist check in one job), `workflows/e2e.yml` (Playwright), issue and PR templates |
@@ -142,12 +143,16 @@ major cut). Update the tests in `tests/logic.test.ts`.
 `canonicalUrl()` lowercases the host, strips `www.`, the hash, trailing slashes and tracking parameters, and sorts the
 rest, so one article reached by different links shares one entry. PDF parts use `chunkUrl(url, n)`.
 
-The API key lives only in `settings.apiKey` in this browser and is sent only to OpenRouter. Four rules hold that, and
+The API key lives only in `settings.apiKey` in this browser and is sent only to OpenRouter. Five rules hold that, and
 `tests/key.test.ts` and `tests/e2e/key.e2e.ts` check them:
 
 - **Pages never get it.** The worker closes `chrome.storage.local` to content scripts (`setAccessLevel`). `src/content/`
   must not use `chrome.storage` or `loadSettings`; it asks the worker through `src/content/settings.ts`, which gets
   `toPageSettings()`: named fields, no secrets.
+- **Stored encrypted.** `loadSettings` / `saveSettings` seal `apiKey` and `cloudToken` with `src/shared/vault.ts` (AES-GCM;
+  the non-extractable wrapping key is in IndexedDB) under `settings.sealed`. Never write them in the clear. A clear
+  key from 0.1.0 is sealed on first load, then `src/shared/rewrite.ts` clears the old text from Chrome's files. This keeps the
+  key out of storage dumps and exports; it doesn't protect against a copy of the whole browser profile, so don't claim that.
 - **One way out.** Only `keyFetch()` (`src/background/keyfetch.ts`) puts the key on a request. It refuses any origin but
   `https://openrouter.ai` and refuses redirects.
 - **Never shown or logged.** Provider errors pass through `hideKeys()`. Settings shows only the start and last four characters.
@@ -169,7 +174,7 @@ The API key lives only in `settings.apiKey` in this browser and is sent only to 
 
 When you switch branches: build, reload the extension, open any page (or Connection in Settings) so the worker runs
 `loadSettings()`. Check with
-`chrome.storage.local.get("settings", (x) => console.log(x.settings?.mode, Boolean(x.settings?.apiKey)))`.
+`chrome.storage.local.get("settings", (x) => console.log(x.settings?.mode, Boolean(x.settings?.sealed?.apiKey)))`.
 
 ## Automatic mode and PDFs
 
