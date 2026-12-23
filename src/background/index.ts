@@ -12,7 +12,10 @@ import { buildBody, CallError, readArticle } from "./openrouter";
 import { catalogIsStale, modelList, sameModel } from "../shared/models";
 import { addSpend, cacheGet, cacheKey, cachePut, spent } from "./store";
 import { startDevReload } from "./devreload";
+import { answerPages, lockStorage } from "./pagesettings";
 
+lockStorage();
+answerPages();
 startDevReload();
 
 // ⌘⇧S / Ctrl+Shift+S and the toolbar button: start on this page, or open/fold the note if it already ran.
