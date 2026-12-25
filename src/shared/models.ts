@@ -8,7 +8,7 @@ import type { Effort } from "./types";
 
 export type Slot = "primary" | "backup";
 
-/** The examples for an Effort level: its main model and its first backup. */
+/** The examples for an Effort level: its main model and its backup, which is the same model unless the plan lists another. */
 export const exampleModels = (effort: Effort): Record<Slot, string> => {
   const m = EFFORT_PLANS[effort].models;
   return { primary: m[0]!, backup: m[1] ?? m[0]! };
@@ -65,23 +65,12 @@ export function modelFor(slot: Slot, written: string, effort: Effort, catalog: R
 }
 
 /**
- * The fallback kept behind a written primary. The Effort list's first model is the default fallback;
- * the second is used only when the primary is already that first model.
- */
-export function defaultFallback(effort: Effort, primary: string): string {
-  const models = EFFORT_PLANS[effort].models;
-  return models.find((m) => m !== primary) ?? models[0]!;
-}
-
-/**
  * The models for one read, primary first. With both fields empty it's the Effort level's whole list.
  * A written primary with Backup left empty falls back to the Effort default. A backup you wrote is used as written.
+ * When both come out the same there is one model: no health check, and a passing failure is retried on it.
  */
 export function modelList(effort: Effort, written: Record<Slot, string>, catalog: ReadonlySet<string> | null): string[] {
   if (!written.primary.trim() && !written.backup.trim()) return [...EFFORT_PLANS[effort].models];
   const primary = modelFor("primary", written.primary, effort, catalog);
-  const backupName = written.backup.trim();
-  const backupCheck = checkModel(backupName, catalog);
-  const backup = backupCheck === "found" || backupCheck === "unknown" ? backupName : defaultFallback(effort, primary);
-  return [...new Set([primary, backup])];
+  return [...new Set([primary, modelFor("backup", written.backup, effort, catalog)])];
 }

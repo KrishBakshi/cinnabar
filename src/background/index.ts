@@ -7,8 +7,8 @@ import { loadSettings } from "../shared/settings";
 import type { Effort, Result, Settings, ToPage, ToWorker } from "../shared/types";
 import { canonicalUrl, hostMatches, sha256 } from "../shared/util";
 import { extractJson, validate } from "../shared/validate";
-import { catalog } from "./models";
-import { buildBody, CallError, readArticle } from "./openrouter";
+import { catalog, smallModels } from "./models";
+import { buildBody, CallError, lightBody, readArticle } from "./openrouter";
 import { catalogIsStale, modelList, sameModel } from "../shared/models";
 import { addSpend, cacheGet, cacheKey, cachePut, spent } from "./store";
 import { startDevReload } from "./devreload";
@@ -112,7 +112,8 @@ async function request(msg: Extract<ToWorker, { type: "highlight" }>, s: Setting
   contentHash: string, k: number, models: string[]): Promise<Result> {
   const t0 = Date.now();
   // Health check first, then the article goes to one model at a time.
-  const reply = await readArticle(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models), models);
+  const light = { body: lightBody(effort, s.wantGist, msg.title, msg.lines, k), first: smallModels() };
+  const reply = await readArticle(s.apiKey, buildBody(effort, s.wantGist, msg.title, msg.lines, k, models), models, light);
   // OpenRouter reports the model that answered, which for a `~` alias is the family's current name, not the alias.
   if (reply.chosen !== models[0] || (models.length > 1 && !sameModel(reply.model, models[0]!))) {
     console.warn("Cinnabar: answered by the fallback model", { asked: models, chosen: reply.chosen, answered: reply.model });

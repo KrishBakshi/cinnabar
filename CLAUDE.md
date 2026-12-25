@@ -108,9 +108,10 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
 ### The model call
 
 - `buildBody` sends `models`, the system prompt, the user message, a strict JSON schema (`RESPONSE_SCHEMA`), `reasoning`
-  from the effort plan (`{ effort, exclude: true }`, or `{ enabled: false }` for none) and `max_tokens: 6000`.
+  from the effort plan (`{ effort, exclude: true }`; never `{ enabled: false }`, which many models refuse) and `max_tokens: 6000`.
 - `models` comes from `modelList()` in `src/shared/models.ts`: the effort plan's whole list when both model fields
-  are empty. A written primary with Backup empty falls back to the effort's default model. A backup you
+  are empty. A written primary with Backup empty falls back to the effort's default model (Nemotron Super VL,
+  the default for both fields; asked alone, it gets no health check). A backup you
   wrote is used as written. A name that isn't on OpenRouter falls back to that default. With a name written, the
   worker loads the catalog (`background/models.ts`). A name the cached list doesn't have is checked against a
   fresh list once (`catalogIsStale`) before that swap. A catalog that can't be fetched means names are used as written.
@@ -123,8 +124,10 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
 - `readArticle` sends the article to the chosen model. If the primary passed the probe and its article call still
   fails with a model error, the article is sent once to the fallback. The two article calls stay sequential.
   `callModel` retries the same model once after `retryDelayMs` for a network error, timeout, 429 or 5xx, or at once
-  with reasoning off when reasoning used the whole budget (that usage is still added). A model that refuses to turn
-  it off fails with the first error, and the fallback gets the article.
+  with the light request when reasoning used the whole budget (that usage is still added).
+- **The light request** (`lightBody`): `LIGHT_PROMPT` and the `lightSentences` strongest sentences (`shortlist`,
+  TextRank, a third from each third). Small models debate the full rules sentence by sentence until their budget is
+  gone. Models the catalog lists as always reasoning with at most `lightMaxTokens` of output (`isSmall`) get it first.
 - `validate()` drops picks with unknown numbers, headings, repeats or unknown roles. No picks left is a `bad_reply`.
 - The article is data: the system prompt says to ignore instructions inside it. Keep that line.
 

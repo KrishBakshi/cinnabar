@@ -15,10 +15,11 @@ export interface EffortPlan {
 }
 
 /**
- * Nemotron for every level for now: particle-1 was dropped from the defaults. Effort still sets the reasoning.
+ * Nemotron Super VL for every level, and its own backup: with nothing written it is the only model asked.
+ * Effort still sets the reasoning.
  * Free variants; see bench/findings.md in highlight-reasoning-extension and re-run it before release.
  */
-const NEMOTRON = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"];
+const NEMOTRON = ["nvidia/nemotron-3.5-super-vl:free"];
 
 export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
   fast: {
@@ -53,6 +54,10 @@ export const CONFIG = {
   appTitle: "Cinnabar",
   appUrl: "https://cinnabar.page",
   maxTokens: 6000,
+  /** The light request, for small models: this many sentences, highlights and tokens (their usual ceiling). */
+  lightSentences: 24,
+  lightHighlights: 8,
+  lightMaxTokens: 8192,
   timeoutMs: 120_000,
   retryDelayMs: 1500,
   /** Enough to see the model generating. Some providers refuse a limit under 16. */

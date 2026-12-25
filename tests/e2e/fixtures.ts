@@ -28,6 +28,8 @@ export interface OpenRouterLog {
   probes: number;
   /** Models that behave like ones that always reason: 400 if asked not to, and thinking uses a tiny budget up. */
   alwaysReason: string[];
+  /** Models that spend the whole budget thinking unless the request is the light one. */
+  overthink: string[];
   /** Models that answer every call with a 429. */
   down: string[];
 }
@@ -62,7 +64,7 @@ export const test = base.extend<Fixtures, { server: { url: string; close: () => 
 
   articleUrl: async ({ server }, use) => use(`${server.url}/rivers`),
 
-  openrouter: async ({}, use) => use({ articleCalls: [], probes: 0, alwaysReason: [], down: [] }),
+  openrouter: async ({}, use) => use({ articleCalls: [], probes: 0, alwaysReason: [], overthink: [], down: [] }),
 
   context: async ({ openrouter }, use) => {
     const ext = process.env.CINNABAR_EXT;
@@ -75,7 +77,8 @@ export const test = base.extend<Fixtures, { server: { url: string; close: () => 
     });
 
     await context.route("https://openrouter.ai/api/v1/models", (route) =>
-      route.fulfill({ json: { data: [{ id: MODEL }, { id: "stub/backup" }] } }));
+      route.fulfill({ json: { data: [{ id: MODEL }, { id: "stub/backup" },
+        { id: "stub/small", reasoning: { mandatory: true }, top_provider: { max_completion_tokens: 8192 } }] } }));
     await context.route("https://openrouter.ai/api/v1/chat/completions", async (route) => {
       const body = JSON.parse(route.request().postData() ?? "{}") as { models?: string[]; max_tokens?: number; reasoning?: { enabled?: boolean }; messages?: { role: string; content: string }[] };
       const messages = body.messages ?? [];
@@ -97,6 +100,9 @@ export const test = base.extend<Fixtures, { server: { url: string; close: () => 
         return route.fulfill({ json: { model: body.models?.[0] ?? MODEL, choices: [{ message: { content: "ok" } }], usage } });
       }
       openrouter.articleCalls.push({ models: body.models ?? [] });
+      if (openrouter.overthink.includes(model) && body.max_tokens !== 8192) {
+        return route.fulfill({ json: { model, choices: [{ message: { content: "" }, finish_reason: "length" }], usage } });
+      }
       const numbers = [...user.matchAll(/^\[(\d+)\]/gm)].map((m) => Number(m[1]));
       const picks = numbers.filter((_, j) => j % 4 === 0).map((i, j) => {
         const role = ROLES[j % ROLES.length]!;
