@@ -1,6 +1,6 @@
 import { hideKeys, keyFetch } from "./keyfetch";
 import { CONFIG, EFFORT_PLANS } from "../shared/config";
-import { healthPassed, modelAfterHealth } from "../shared/health";
+import { checkWasRefused, healthPassed, modelAfterHealth, modelIsUp, probeBody } from "../shared/health";
 import { SYSTEM_PROMPT, userMessage } from "../shared/prompt";
 import { OpenRouterResponse, RESPONSE_SCHEMA } from "../shared/schema";
 import type { Effort, ErrorCode, Line, Reasoning, Usage } from "../shared/types";
@@ -147,12 +147,7 @@ export async function probeModel(apiKey: string, model: string, timeoutMs = CONF
       method: "POST",
       signal: ctrl.signal,
       headers: { "Content-Type": "application/json", "X-OpenRouter-Title": CONFIG.appTitle, "HTTP-Referer": CONFIG.appUrl },
-      body: JSON.stringify({
-        models: [model],
-        messages: [{ role: "user", content: "Reply with the word ok." }],
-        max_tokens: 8,
-        reasoning: { enabled: false },
-      }),
+      body: JSON.stringify(probeBody(model, CONFIG.healthMaxTokens)),
     });
     const text = await res.text();
     const ms = Date.now() - t0;
@@ -160,10 +155,11 @@ export async function probeModel(apiKey: string, model: string, timeoutMs = CONF
     try { raw = JSON.parse(text); } catch { /* checked below */ }
     const parsed = OpenRouterResponse.safeParse(raw);
     const json = parsed.success ? parsed.data : undefined;
-    const cost = readUsage(json?.usage).cost;
-    if (!res.ok) return { ok: false, ms, status: res.status, error: providerError(raw, json, text), cost };
-    const content = json?.choices[0]?.message?.content ?? "";
-    if (!json || json.error?.message || !content.trim()) {
+    const { cost, reasoning } = readUsage(json?.usage);
+    if (!res.ok) return { ok: checkWasRefused(res.status), ms, status: res.status, error: providerError(raw, json, text), cost };
+    const choice = json?.choices[0];
+    const up = modelIsUp({ content: choice?.message?.content ?? "", finish: choice?.finish_reason, reasoningTokens: reasoning });
+    if (!json || json.error?.message || !up) {
       return { ok: false, ms, status: res.status, error: providerError(raw, json, text) || "The health check returned no answer", cost };
     }
     return { ok: true, ms, status: res.status, cost };
@@ -212,13 +208,15 @@ export async function readArticle(apiKey: string, body: Record<string, unknown>,
     if (!canFallBack) throw e;
     console.warn("Cinnabar: primary article call failed, using the fallback", { primary: pick.model, fallback, code: e.code, status: e.status, error: e.message });
     const reply = await callModel(apiKey, { ...body, models: [fallback] });
-    return { ...reply, chosen: fallback, probeCost: pick.cost };
+    // What the primary spent before it failed is still billed.
+    return { ...reply, chosen: fallback, probeCost: pick.cost + (e.usage?.cost ?? 0) };
   }
 }
 
 /**
  * One article request to the model `chooseModel` picked. A transient failure is tried once more on that same
- * model. Reasoning that used the whole budget is retried on that model with reasoning off.
+ * model. Reasoning that used the whole budget is retried on that model with reasoning off; a model that can't turn it
+ * off refuses that at once, and the first failure stands, so the fallback gets the article.
  */
 export async function callModel(apiKey: string, body: Record<string, unknown>, timeoutMs = CONFIG.timeoutMs): Promise<Reply> {
   const only = attemptBody(body, "primary");
@@ -227,7 +225,9 @@ export async function callModel(apiKey: string, body: Record<string, unknown>, t
   } catch (e) {
     if (!(e instanceof CallError) || !(e.outOfBudget || retryable(e))) throw e;
     if (!e.outOfBudget) await new Promise((r) => setTimeout(r, CONFIG.retryDelayMs));
-    const reply = await once(apiKey, e.outOfBudget ? { ...only, reasoning: reasoningFor("none") } : only, timeoutMs);
+    const reply = await once(apiKey, e.outOfBudget ? { ...only, reasoning: reasoningFor("none") } : only, timeoutMs).catch((again) => {
+      throw e.outOfBudget && again instanceof CallError && again.status !== undefined && checkWasRefused(again.status) ? e : again;
+    });
     if (e.usage) for (const f of ["input", "output", "reasoning", "cached", "cost"] as const) reply.usage[f] += e.usage[f];
     return reply;
   }

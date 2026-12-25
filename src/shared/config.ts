@@ -55,6 +55,8 @@ export const CONFIG = {
   maxTokens: 6000,
   timeoutMs: 120_000,
   retryDelayMs: 1500,
+  /** Enough to see the model generating. Some providers refuse a limit under 16. */
+  healthMaxTokens: 16,
   /** A primary health check should finish within this. Over it, the check still passes until healthMaxMs. */
   healthTargetMs: 5000,
   /** Hard limit for the primary health check. Past this, the read uses the fallback. */

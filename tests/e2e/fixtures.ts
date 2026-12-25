@@ -26,6 +26,10 @@ export interface OpenRouterLog {
   articleCalls: { models: string[] }[];
   /** Health probes of the primary. */
   probes: number;
+  /** Models that behave like ones that always reason: 400 if asked not to, and thinking uses a tiny budget up. */
+  alwaysReason: string[];
+  /** Models that answer every call with a 429. */
+  down: string[];
 }
 
 type Fixtures = {
@@ -58,7 +62,7 @@ export const test = base.extend<Fixtures, { server: { url: string; close: () => 
 
   articleUrl: async ({ server }, use) => use(`${server.url}/rivers`),
 
-  openrouter: async ({}, use) => use({ articleCalls: [], probes: 0 }),
+  openrouter: async ({}, use) => use({ articleCalls: [], probes: 0, alwaysReason: [], down: [] }),
 
   context: async ({ openrouter }, use) => {
     const ext = process.env.CINNABAR_EXT;
@@ -73,12 +77,23 @@ export const test = base.extend<Fixtures, { server: { url: string; close: () => 
     await context.route("https://openrouter.ai/api/v1/models", (route) =>
       route.fulfill({ json: { data: [{ id: MODEL }, { id: "stub/backup" }] } }));
     await context.route("https://openrouter.ai/api/v1/chat/completions", async (route) => {
-      const body = JSON.parse(route.request().postData() ?? "{}") as { models?: string[]; messages?: { role: string; content: string }[] };
+      const body = JSON.parse(route.request().postData() ?? "{}") as { models?: string[]; max_tokens?: number; reasoning?: { enabled?: boolean }; messages?: { role: string; content: string }[] };
       const messages = body.messages ?? [];
       const user = messages.find((m) => m.role === "user")?.content ?? "";
       const usage = { prompt_tokens: 100, completion_tokens: 20, cost: 0.0001 };
-      if (!messages.some((m) => m.role === "system")) {
-        openrouter.probes++;
+      const model = body.models?.[0] ?? MODEL;
+      const reasons = openrouter.alwaysReason.includes(model);
+      const probe = !messages.some((m) => m.role === "system");
+      if (probe) openrouter.probes++;
+      if (openrouter.down.includes(model)) return route.fulfill({ status: 429, json: { error: { message: "rate-limited" } } });
+      if (reasons && body.reasoning?.enabled === false) {
+        return route.fulfill({ status: 400, json: { error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled." } } });
+      }
+      if (probe) {
+        if (reasons) {
+          return route.fulfill({ json: { model, choices: [{ message: { content: "" }, finish_reason: "length" }],
+            usage: { ...usage, completion_tokens_details: { reasoning_tokens: body.max_tokens ?? 0 } } } });
+        }
         return route.fulfill({ json: { model: body.models?.[0] ?? MODEL, choices: [{ message: { content: "ok" } }], usage } });
       }
       openrouter.articleCalls.push({ models: body.models ?? [] });
