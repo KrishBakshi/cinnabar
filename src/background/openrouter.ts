@@ -1,7 +1,7 @@
 import { hideKeys, keyFetch } from "./keyfetch";
 import { CONFIG, EFFORT_PLANS } from "../shared/config";
 import { checkWasRefused, healthPassed, modelAfterHealth, modelIsUp, probeBody } from "../shared/health";
-import { SYSTEM_PROMPT, userMessage } from "../shared/prompt";
+import { LIGHT_PROMPT, SYSTEM_PROMPT, shortlist, userMessage } from "../shared/prompt";
 import { OpenRouterResponse, RESPONSE_SCHEMA } from "../shared/schema";
 import type { Effort, ErrorCode, Line, Reasoning, Usage } from "../shared/types";
 
@@ -13,8 +13,8 @@ export class CallError extends Error {
   }
 }
 
-/** "none" sends `enabled: false`, the only form every tested model respects. */
-const reasoningFor = (r: Reasoning) => (r === "none" ? { enabled: false } : { effort: r, exclude: true });
+/** Never `enabled: false`: a third of OpenRouter's models can't turn reasoning off and refuse the request. */
+const reasoningFor = (r: Reasoning) => ({ effort: r, exclude: true });
 
 /**
  * The model is chosen per request. By default `models` is the Effort level's list; `modelList` in src/shared/models.ts
@@ -35,6 +35,21 @@ export function buildBody(effort: Effort, wantGist: boolean, title: string, line
     response_format: { type: "json_schema", json_schema: { name: "highlights", strict: true, schema: RESPONSE_SCHEMA } },
     reasoning: reasoningFor(plan.reasoning),
     max_tokens: CONFIG.maxTokens,
+  };
+}
+
+/**
+ * The same read made small: short instructions and only the strongest sentences. Sent first to small models, and to
+ * any model that spent its whole budget reasoning about the full article.
+ */
+export function lightBody(effort: Effort, wantGist: boolean, title: string, lines: Line[], k: number): Record<string, unknown> {
+  return {
+    ...buildBody(effort, wantGist, title, lines, k),
+    messages: [
+      { role: "system", content: LIGHT_PROMPT },
+      { role: "user", content: userMessage(title, shortlist(lines), Math.min(k, CONFIG.lightHighlights), wantGist) },
+    ],
+    max_tokens: CONFIG.lightMaxTokens,
   };
 }
 
@@ -114,14 +129,12 @@ function modelAt(body: Record<string, unknown>, index: number): string | undefin
 }
 
 /**
- * The body for one attempt. `backup` is the second name in `models`; reasoning that used the whole budget is sent
- * again on the same model with reasoning off. The page waits for two calls (`content/index.ts`), so there is no third.
+ * The body for one attempt. `backup` is the second name in `models`. The page waits for two calls
+ * (`content/index.ts`), so there is no third.
  */
-export function attemptBody(body: Record<string, unknown>, which: "primary" | "backup", reasoningOff = false): Record<string, unknown> {
+export function attemptBody(body: Record<string, unknown>, which: "primary" | "backup"): Record<string, unknown> {
   const name = (which === "backup" ? modelAt(body, 1) : undefined) ?? modelAt(body, 0);
-  const next: Record<string, unknown> = name ? { ...body, models: [name] } : { ...body };
-  if (reasoningOff) next.reasoning = reasoningFor("none");
-  return next;
+  return name ? { ...body, models: [name] } : { ...body };
 }
 
 export interface Health {
@@ -193,43 +206,57 @@ export async function chooseModel(apiKey: string, models: string[]): Promise<{ m
   return { model: modelAfterHealth(primary, fallback, healthy), cost: health.cost };
 }
 
+/** The light form of a request, and the models that get it straight away. */
+export interface Light { body: Record<string, unknown>; first?: ReadonlySet<string> }
+
 /**
  * Health-check the primary, then send the article to one model. If the primary passed the check and its article
  * call still fails with a model error, the article is sent once to the fallback. The two article calls stay sequential.
  */
-export async function readArticle(apiKey: string, body: Record<string, unknown>, models: string[]): Promise<Reply & { chosen: string; probeCost: number }> {
+export async function readArticle(apiKey: string, body: Record<string, unknown>, models: string[], light?: Light): Promise<Reply & { chosen: string; probeCost: number }> {
   const pick = await chooseModel(apiKey, models);
+  const ask = (model: string) => (light?.first?.has(model)
+    ? callModel(apiKey, { ...light.body, models: [model] })
+    : callModel(apiKey, { ...body, models: [model] }, CONFIG.timeoutMs, light?.body));
   try {
-    const reply = await callModel(apiKey, { ...body, models: [pick.model] });
+    const reply = await ask(pick.model);
     return { ...reply, chosen: pick.model, probeCost: pick.cost };
   } catch (e) {
     const fallback = models[1];
     const canFallBack = pick.model === models[0] && !!fallback && e instanceof CallError && !keyFailed(e.status);
     if (!canFallBack) throw e;
     console.warn("Cinnabar: primary article call failed, using the fallback", { primary: pick.model, fallback, code: e.code, status: e.status, error: e.message });
-    const reply = await callModel(apiKey, { ...body, models: [fallback] });
+    const reply = await ask(fallback);
     // What the primary spent before it failed is still billed.
     return { ...reply, chosen: fallback, probeCost: pick.cost + (e.usage?.cost ?? 0) };
   }
 }
 
+const addUsage = (to: Usage, more?: Usage) => {
+  if (more) for (const f of ["input", "output", "reasoning", "cached", "cost"] as const) to[f] += more[f];
+};
+
 /**
- * One article request to the model `chooseModel` picked. A transient failure is tried once more on that same
- * model. Reasoning that used the whole budget is retried on that model with reasoning off; a model that can't turn it
- * off refuses that at once, and the first failure stands, so the fallback gets the article.
+ * One article request to the model `chooseModel` picked. A transient failure is tried once more on that same model.
+ * Reasoning that used the whole budget is tried once more with the `light` body: less to think about, never
+ * reasoning off, which many models refuse.
  */
-export async function callModel(apiKey: string, body: Record<string, unknown>, timeoutMs = CONFIG.timeoutMs): Promise<Reply> {
+export async function callModel(apiKey: string, body: Record<string, unknown>, timeoutMs = CONFIG.timeoutMs, light?: Record<string, unknown>): Promise<Reply> {
   const only = attemptBody(body, "primary");
   try {
     return await once(apiKey, only, timeoutMs);
   } catch (e) {
-    if (!(e instanceof CallError) || !(e.outOfBudget || retryable(e))) throw e;
+    if (!(e instanceof CallError) || !(e.outOfBudget ? light : retryable(e))) throw e;
     if (!e.outOfBudget) await new Promise((r) => setTimeout(r, CONFIG.retryDelayMs));
-    const reply = await once(apiKey, e.outOfBudget ? { ...only, reasoning: reasoningFor("none") } : only, timeoutMs).catch((again) => {
-      throw e.outOfBudget && again instanceof CallError && again.status !== undefined && checkWasRefused(again.status) ? e : again;
-    });
-    if (e.usage) for (const f of ["input", "output", "reasoning", "cached", "cost"] as const) reply.usage[f] += e.usage[f];
-    return reply;
+    try {
+      const reply = await once(apiKey, e.outOfBudget ? { ...light, models: only.models } : only, timeoutMs);
+      addUsage(reply.usage, e.usage);
+      return reply;
+    } catch (again) {
+      // Both tries are billed, whichever model answers in the end.
+      if (again instanceof CallError && e.usage) { again.usage ??= { input: 0, output: 0, reasoning: 0, cached: 0, cost: 0 }; addUsage(again.usage, e.usage); }
+      throw again;
+    }
   }
 }
 

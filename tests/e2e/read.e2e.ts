@@ -90,3 +90,26 @@ test("a primary that is down hands the article to the backup", async ({ context,
   expect(openrouter.probes).toBe(1);
   expect(openrouter.articleCalls).toEqual([{ models: ["stub/backup"] }]);
 });
+
+test("a model that runs out while thinking answers the light request itself", async ({ context, seed, startRead, noteText, openrouter }) => {
+  openrouter.overthink.push("stub/model");
+  await seed(CONNECTED);
+  const page = await context.newPage();
+  await startRead(page);
+
+  await expect.poll(() => noteText(page)).toMatch(done);
+  await expect(page.locator("div[data-cinnabar] .result")).toHaveText(/· model$/);
+  expect(openrouter.articleCalls).toEqual([{ models: ["stub/model"] }, { models: ["stub/model"] }]);
+});
+
+test("a small model gets the light request straight away", async ({ context, seed, startRead, noteText, openrouter }) => {
+  openrouter.alwaysReason.push("stub/small");
+  openrouter.overthink.push("stub/small");
+  await seed({ ...CONNECTED, primaryModel: "stub/small" });
+  const page = await context.newPage();
+  await startRead(page);
+
+  await expect.poll(() => noteText(page)).toMatch(done);
+  await expect(page.locator("div[data-cinnabar] .result")).toHaveText(/· small$/);
+  expect(openrouter.articleCalls).toEqual([{ models: ["stub/small"] }]);
+});

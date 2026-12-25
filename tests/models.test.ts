@@ -60,10 +60,6 @@ describe("model fields", () => {
     const body = { models: ["~z-ai/glm-latest:free", "nvidia/nemotron-3-ultra-550b-a55b:free"], reasoning: { effort: "low", exclude: true }, max_tokens: 6000 };
     expect(attemptBody(body, "primary").models).toEqual(["~z-ai/glm-latest:free"]);
     expect(attemptBody(body, "backup").models).toEqual(["nvidia/nemotron-3-ultra-550b-a55b:free"]);
-    const again = attemptBody(body, "primary", true);
-    expect(again.models).toEqual(["~z-ai/glm-latest:free"]);
-    expect(again.reasoning).toEqual({ enabled: false });
-    expect(again.max_tokens).toBe(6000);
   });
   test("the request carries the chosen list, and Effort still sets the reasoning", () => {
     const body = buildBody("thorough", true, "T", [{ i: 0, text: "A sentence long enough to count here.", heading: false }], 1, ["openai/gpt-5-mini"]);

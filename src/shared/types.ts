@@ -4,8 +4,8 @@ export type Role = (typeof ROLES)[number];
 export const EFFORTS = ["fast", "balanced", "thorough"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
-/** Reasoning effort sent to OpenRouter. "none" turns reasoning off. */
-export type Reasoning = "none" | "low" | "medium" | "high";
+/** Reasoning effort sent to OpenRouter. There is no "off": many models refuse it. */
+export type Reasoning = "low" | "medium" | "high";
 
 export type Mode = "byok" | "cloud";
 export type Theme = "system" | "light" | "dark";

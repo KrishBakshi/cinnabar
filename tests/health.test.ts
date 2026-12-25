@@ -1,8 +1,10 @@
 /** The primary health check: which models it lets through, when the fallback takes over, and what each case sends. */
 import { afterEach, describe, expect, test } from "bun:test";
-import { CallError, chooseModel, probeModel, readArticle } from "../src/background/openrouter";
+import { isSmall } from "../src/background/models";
+import { CallError, chooseModel, lightBody, probeModel, readArticle, type Light } from "../src/background/openrouter";
 import { CONFIG } from "../src/shared/config";
 import { checkWasRefused, healthPassed, modelAfterHealth, modelIsUp, probeBody } from "../src/shared/health";
+import { shortlist } from "../src/shared/prompt";
 
 describe("primary health check", () => {
   test("a fast success passes and a slow or failed one does not", () => {
@@ -54,18 +56,20 @@ const alwaysReasons: Model = (s, probe) => {
   return probe ? reply("", "length", s.max_tokens) : reply(ANSWER, "stop", 2000);
 };
 
-async function read(primary: Model, fallback: Model | null = plain) {
+async function read(primary: Model, fallback: Model | null = plain, light?: Light) {
   const log: string[] = [];
+  const all: Sent[] = [];
   globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
     const sent = JSON.parse(String(init?.body)) as Sent & { messages: { role: string }[] };
     const probe = !sent.messages.some((m) => m.role === "system");
     const name = sent.models[0]!;
     log.push(`${name} ${probe ? "probe" : "article"}`);
+    all.push(sent);
     return (name === "primary" ? primary : fallback!)(sent, probe);
   }) as unknown as typeof fetch;
   const body = { messages: [{ role: "system", content: "s" }, { role: "user", content: "article" }], reasoning: { effort: "low", exclude: true }, max_tokens: 6000 };
-  const out = await readArticle("sk-or-test", body, fallback ? ["primary", "fallback"] : ["primary"]).catch((e: CallError) => e);
-  return { log, out, chosen: out instanceof Error ? null : out.chosen };
+  const out = await readArticle("sk-or-test", body, fallback ? ["primary", "fallback"] : ["primary"], light).catch((e: CallError) => e);
+  return { log, sent: all, out, chosen: out instanceof Error ? null : out.chosen };
 }
 
 const PRIMARY_READS = ["primary probe", "primary article"];
@@ -129,19 +133,55 @@ describe("which model reads the article", () => {
 });
 
 describe("reasoning that used the whole budget", () => {
-  const spent = (s: Sent, probe: boolean) => (probe ? reply("", "length", s.max_tokens) : reply("", "length", 6000, 0.02));
-  test("a model that can turn reasoning off answers on the second try", async () => {
-    const r = await read((s, probe) => (s.reasoning?.enabled === false ? reply(ANSWER, "stop") : spent(s, probe)));
+  const big = Array.from({ length: 90 }, (_, i) => ({ i, text: `Sentence ${i} says what moving water does to bank ${i % 7} of a river over many years.`, heading: i % 30 === 0 }));
+  const light = (first?: string[]) => ({ body: lightBody("balanced", true, "T", big, 11), first: new Set(first) });
+  const isLight = (s: Sent) => s.max_tokens === CONFIG.lightMaxTokens;
+  /** What LFM does: thinks until the budget is gone on the full article, and answers the light request. */
+  const small: Model = (s, probe) => (probe ? reply("", "length", s.max_tokens) : isLight(s) ? reply(ANSWER, "stop", 2500, 0.01) : reply("", "length", 6000, 0.02));
+  const stuck: Model = (s, probe) => reply("", "length", probe ? s.max_tokens : 6000, 0.02);
+
+  test("the same model answers the light request, and both tries are counted", async () => {
+    const r = await read(small, plain, light());
     expect(r.log).toEqual(["primary probe", "primary article", "primary article"]);
     expect(r.chosen).toBe("primary");
+    expect((r.out as { usage: { cost: number } }).usage.cost).toBeCloseTo(0.03);
   });
-  const stuck: Model = (s, probe) => (s.reasoning?.enabled === false ? fails(400) : spent(s, probe));
-  test("one that can't hands over to the fallback, and what it spent is counted", async () => {
-    const r = await read(stuck);
+  test("a model known to be small gets the light request first", async () => {
+    const r = await read(small, plain, light(["primary"]));
+    expect(r.log).toEqual(PRIMARY_READS);
+    expect(isLight(r.sent[1]!)).toBe(true);
+  });
+  test("one that still can't finish hands over to the fallback, which gets the full article", async () => {
+    const r = await read(stuck, plain, light());
     expect(r.log).toEqual(["primary probe", "primary article", "primary article", "fallback article"]);
-    expect(r.out).toMatchObject({ chosen: "fallback", probeCost: 0.02 });
+    expect(isLight(r.sent[3]!)).toBe(false);
+    expect((r.out as { probeCost: number }).probeCost).toBeCloseTo(0.06); // the check and both tries
+    expect((await read(stuck, plain, light(["primary"]))).log).toEqual(["primary probe", "primary article", "fallback article"]);
   });
   test("with no fallback the error gives the real reason", async () => {
-    expect((await read(stuck, null)).out).toMatchObject({ message: "The model used its whole output budget on reasoning" });
+    expect((await read(stuck, null, light())).out).toMatchObject({ message: "The model used its whole output budget on reasoning" });
+  });
+  test("no request ever turns reasoning off", async () => {
+    for (const model of [plain, small, stuck, alwaysReasons, () => fails(400), () => fails(429)] as Model[]) {
+      const { sent } = await read(model, model, light());
+      expect(sent.some((s) => s.reasoning?.enabled === false)).toBe(false);
+    }
+  });
+  test("the light request is short and keeps the article's order, numbers and ending", () => {
+    const list = shortlist(big);
+    expect(list).toHaveLength(CONFIG.lightSentences);
+    const at = list.map((l) => l.i!);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at.filter((i) => i >= 60).length).toBe(8);
+    expect(list.some((l) => l.heading)).toBe(false);
+    expect(shortlist(big.slice(0, 12)).length).toBe(11); // short articles are sent whole, without headings
+    const user = (lightBody("balanced", true, "T", big, 15).messages as { content: string }[])[1]!.content;
+    expect(user).toStartWith(`Choose ${CONFIG.lightHighlights} sentences.`);
+  });
+  test("small means it always reasons and can write little", () => {
+    expect(isSmall({ reasoning: { mandatory: true }, top_provider: { max_completion_tokens: 8192 } })).toBe(true);
+    expect(isSmall({ reasoning: { mandatory: true }, top_provider: { max_completion_tokens: 131072 } })).toBe(false);
+    expect(isSmall({ reasoning: { mandatory: false }, top_provider: { max_completion_tokens: 8192 } })).toBe(false);
+    expect(isSmall({ reasoning: null, top_provider: null })).toBe(false);
   });
 });

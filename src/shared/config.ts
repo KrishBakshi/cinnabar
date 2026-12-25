@@ -53,6 +53,10 @@ export const CONFIG = {
   appTitle: "Cinnabar",
   appUrl: "https://cinnabar.page",
   maxTokens: 6000,
+  /** The light request, for small models: this many sentences, highlights and tokens (their usual ceiling). */
+  lightSentences: 24,
+  lightHighlights: 8,
+  lightMaxTokens: 8192,
   timeoutMs: 120_000,
   retryDelayMs: 1500,
   /** Enough to see the model generating. Some providers refuse a limit under 16. */
