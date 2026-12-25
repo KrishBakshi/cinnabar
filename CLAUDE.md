@@ -110,7 +110,8 @@ entry for that URL: there is one entry per canonical URL, whatever the effort.
 - `buildBody` sends `models`, the system prompt, the user message, a strict JSON schema (`RESPONSE_SCHEMA`), `reasoning`
   from the effort plan (`{ effort, exclude: true }`; never `{ enabled: false }`, which many models refuse) and `max_tokens: 6000`.
 - `models` comes from `modelList()` in `src/shared/models.ts`: the effort plan's whole list when both model fields
-  are empty. A written primary with Backup empty falls back to the effort's default model. A backup you
+  are empty. A written primary with Backup empty falls back to the effort's default model (Nemotron Super VL,
+  the default for both fields; asked alone, it gets no health check). A backup you
   wrote is used as written. A name that isn't on OpenRouter falls back to that default. With a name written, the
   worker loads the catalog (`background/models.ts`). A name the cached list doesn't have is checked against a
   fresh list once (`catalogIsStale`) before that swap. A catalog that can't be fetched means names are used as written.

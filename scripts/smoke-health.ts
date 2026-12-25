@@ -22,7 +22,7 @@ if (!key) {
 }
 
 const primary = process.env.SMOKE_PRIMARY || EFFORT_PLANS.balanced.models[0]!;
-const fallback = process.env.SMOKE_FALLBACK || EFFORT_PLANS.balanced.models[1]!;
+const fallback = process.env.SMOKE_FALLBACK || EFFORT_PLANS.balanced.models[0]!;
 const t0 = Date.now();
 const chosen = (await chooseModel(key, [primary, fallback])).model;
 const ms = Date.now() - t0;

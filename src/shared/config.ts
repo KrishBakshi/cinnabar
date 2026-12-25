@@ -15,10 +15,11 @@ export interface EffortPlan {
 }
 
 /**
- * Nemotron for every level for now: particle-1 was dropped from the defaults. Effort still sets the reasoning.
+ * Nemotron Super VL for every level, and its own backup: with nothing written it is the only model asked.
+ * Effort still sets the reasoning.
  * Free variants; see bench/findings.md in highlight-reasoning-extension and re-run it before release.
  */
-const NEMOTRON = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"];
+const NEMOTRON = ["nvidia/nemotron-3.5-super-vl:free"];
 
 export const EFFORT_PLANS: Record<Effort, EffortPlan> = {
   fast: {

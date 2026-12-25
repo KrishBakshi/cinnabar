@@ -77,7 +77,7 @@ in `src/shared/config.ts`.
 
 **Decision: Effort picks the models, and you can write your own.** Every user picks an **Effort** level (Fast,
 Balanced, Thorough), and Cinnabar maps each level to a model and its backups. Settings › Connection › Models shows
-two fields, Primary and Backup, with that level's first two models as grey examples. Leave them empty to use the
+two fields, Primary and Backup, with Nemotron Super VL as the grey example in both. Leave them empty to use the
 examples; write any OpenRouter model name to use it instead. Names are checked against OpenRouter's public
 `/api/v1/models` list (no key sent); a name that isn't there falls back to the example for that slot. With a
 written primary and Backup left empty, the fallback is the Effort level's default model. A backup you
@@ -87,9 +87,9 @@ The article goes to the primary if that check passes, otherwise to the fallback.
 
 | Effort | Shown as | Main model | Backup | Reasoning |
 |---|---|---|---|---|
-| Fast | Instant · News and short posts | `nvidia/nemotron-3.5-super-vl` | `nvidia/nemotron-3-ultra-550b-a55b` | low |
-| Balanced | Quick · Most articles | `nvidia/nemotron-3.5-super-vl` | `nvidia/nemotron-3-ultra-550b-a55b` | low |
-| Thorough | Takes a while · Research and long essays | `nvidia/nemotron-3.5-super-vl` (F1 0.63, ~27 s) | `nvidia/nemotron-3-ultra-550b-a55b` | medium |
+| Fast | Instant · News and short posts | `nvidia/nemotron-3.5-super-vl` | the same | low |
+| Balanced | Quick · Most articles | `nvidia/nemotron-3.5-super-vl` | the same | low |
+| Thorough | Takes a while · Research and long essays | `nvidia/nemotron-3.5-super-vl` (F1 0.63, ~27 s) | the same | medium |
 
 For now every level uses Nemotron; `particle-ai/particle-1` (F1 0.53, ~6 s in the bench) was taken out of the defaults.
 

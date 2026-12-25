@@ -38,7 +38,7 @@ export async function cacheGet(key: string, contentHash: string, promptVersion: 
   models: string[], defaultModels: boolean): Promise<CacheEntry | null> {
   const e = (await chrome.storage.local.get(key))[key] as CacheEntry | undefined;
   if (!e || Date.now() - e.created >= MAX_AGE_MS || e.contentHash !== contentHash || e.promptVersion !== promptVersion || e.effort !== effort) return null;
-  if (e.models ? e.models.join("\n") !== models.join("\n") : !defaultModels) return null;
+  if (e.models ? e.models[0] !== models[0] : !defaultModels) return null;
   e.lastUsed = Date.now();
   await chrome.storage.local.set({ [key]: e, [INDEX]: { ...(await readIndex()), [key]: e.lastUsed } });
   return e;

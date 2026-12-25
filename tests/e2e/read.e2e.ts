@@ -113,3 +113,20 @@ test("a small model gets the light request straight away", async ({ context, see
   await expect(page.locator("div[data-cinnabar] .result")).toHaveText(/· small$/);
   expect(openrouter.articleCalls).toEqual([{ models: ["stub/small"] }]);
 });
+
+test("with no models written, Nemotron Super VL is the only one asked, and a changed backup keeps the Library", async ({ context, seed, startRead, noteText, openrouter }) => {
+  const vl = "nvidia/nemotron-3.5-super-vl:free";
+  await seed({ apiKey: CONNECTED.apiKey, when: "click" });
+  const page = await context.newPage();
+  await startRead(page);
+  await expect.poll(() => noteText(page)).toMatch(done);
+  expect(openrouter.probes).toBe(0);
+  expect(openrouter.articleCalls).toEqual([{ models: [vl] }]);
+  await page.close();
+
+  await seed({ apiKey: CONNECTED.apiKey, when: "click", backupModel: "stub/backup" });
+  const again = await context.newPage();
+  await startRead(again);
+  await expect.poll(() => noteText(again)).toMatch(/highlights · saved/);
+  expect(openrouter.articleCalls).toHaveLength(1);
+});

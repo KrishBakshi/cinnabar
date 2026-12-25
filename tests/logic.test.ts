@@ -62,8 +62,8 @@ describe("urls", () => {
 });
 
 describe("effort → models", () => {
-  test("every level has a main model and at least one backup", () => {
-    for (const e of EFFORTS) expect(EFFORT_PLANS[e].models.length).toBeGreaterThanOrEqual(2);
+  test("every level has a main model", () => {
+    for (const e of EFFORTS) expect(EFFORT_PLANS[e].models.length).toBeGreaterThanOrEqual(1);
   });
   test("the request carries the level's model list, never a single user-chosen model", () => {
     const body = buildBody("thorough", true, "T", lines, 3);

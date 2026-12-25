@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { attemptBody, buildBody, callModel } from "../src/background/openrouter";
 import { EFFORT_PLANS } from "../src/shared/config";
-import { catalogIsStale, checkModel, defaultFallback, exampleModels, modelFor, modelList, sameModel } from "../src/shared/models";
+import { catalogIsStale, checkModel, exampleModels, modelFor, modelList, sameModel } from "../src/shared/models";
 import { normalize } from "../src/shared/settings";
 
 const known = new Set(["anthropic/claude-haiku-4.5", "openai/gpt-5-mini", ...Object.values(EFFORT_PLANS).flatMap((p) => p.models)]);
@@ -18,7 +18,16 @@ describe("model fields", () => {
       .toEqual(["anthropic/claude-haiku-4.5", EFFORT_PLANS.balanced.models[0]!]);
     expect(modelList("balanced", { primary: "~z-ai/glm-latest:free", backup: "" }, new Set([...known, "~z-ai/glm-latest:free"])))
       .toEqual(["~z-ai/glm-latest:free", "nvidia/nemotron-3.5-super-vl:free"]);
-    expect(defaultFallback("balanced", "nvidia/nemotron-3.5-super-vl:free")).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+  });
+  test("Nemotron Super VL is the default for both fields, at every Effort level", () => {
+    const vl = "nvidia/nemotron-3.5-super-vl:free";
+    for (const effort of ["fast", "balanced", "thorough"] as const) {
+      expect(exampleModels(effort)).toEqual({ primary: vl, backup: vl });
+      expect(modelList(effort, none, known)).toEqual([vl]);
+      expect(modelList(effort, { primary: "openai/gpt-5-mini", backup: "" }, known)).toEqual(["openai/gpt-5-mini", vl]);
+      expect(modelList(effort, { primary: "", backup: "openai/gpt-5-mini" }, known)).toEqual([vl, "openai/gpt-5-mini"]);
+      expect(modelList(effort, { primary: vl, backup: "" }, known)).toEqual([vl]);
+    }
   });
   test("a written backup is kept", () => {
     expect(modelList("balanced", { primary: "~z-ai/glm-latest:free", backup: "openai/gpt-5-mini" }, new Set([...known, "~z-ai/glm-latest:free"])))
